@@ -1,0 +1,42 @@
+[project]
+name = "tadpole-behavior"
+version = "0.2.0"
+description = "Post-tracking behavioral analysis for single Xenopus tadpole assays (SLEAP pose data)"
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pandas>=2.1",
+    "matplotlib>=3.8",
+    "pyyaml>=6",
+    # Held below 5.1: 5.1's FFmpeg 8 decodes every frame ~2 gray levels darker, which moves the dish
+    # fit and the numbers slightly.
+    "opencv-python-headless>=4.9,<5.1",
+    "openpyxl>=3.1",  # results.xlsx (plain-language results workbook)
+    # Keep in step with the sleap-io bundled with SLEAP 1.6.6
+    "sleap-io>=0.9,<0.10",
+    "pywebview>=6.2,<7",
+]
+
+[project.scripts]
+tadpole = "tadpole_behavior.cli:main"
+tadpro = "tadpole_behavior.cli:main"  # the app's name (TADPro); "tadpole" stays
+
+[project.gui-scripts]
+tadpole-gui = "tadpole_behavior.gui:main"
+tadpro-gui = "tadpole_behavior.gui:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tadpole_behavior"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>TADPro</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <nav id="side">
+    <div class="brand"><img id="logo" alt=""><div><div class="brand-name">TADPro</div><div class="brand-sub">Tadpole Automated Detection Profiler</div></div></div>
+    <button class="nav" data-view="home"><span class="ic" data-icon="home"></span>Home</button>
+    <button class="nav" data-view="join"><span class="ic" data-icon="film"></span>Join video pieces</button>
+    <button class="nav" data-view="analyze"><span class="ic" data-icon="play"></span>Analyze videos</button>
+    <button class="nav" data-view="database"><span class="ic" data-icon="db"></span>Results database</button>
+    <div class="grow"></div>
+    <button class="nav" data-view="help"><span class="ic" data-icon="help"></span>Help</button>
+    <button class="nav" id="expert"><span class="ic" data-icon="tools"></span>Expert tools<span class="ic small ext" data-icon="external"></span></button>
+    <div class="side-note">Everything runs on this computer. Nothing is sent anywhere.</div>
+  </nav>
+  <main id="main"></main>
+  <aside id="helpdrawer" hidden><div class="drawer-head"><b>Help for this page</b><button class="ghost icon-only" id="helpclose" aria-label="Close help"><span class="ic" data-icon="x"></span></button></div><div id="helpbody" class="help"></div></aside>
+</div>
+<div id="toasts"></div>
+<div id="modalroot"></div>
+<script src="app.js"></script>
+</body>
+</html>

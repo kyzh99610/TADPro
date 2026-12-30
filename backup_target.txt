@@ -1,0 +1,4 @@
+# Where TADPro (by itself, or "Back up now" on Home), 'Back up TADPro.bat' and 'tadpole backup' copy the
+# project folder: the first line that is not a comment. Remove the # below and give your own backup drive.
+# Use a local or external drive (nothing leaves this computer).
+# D:\TADPro backup

@@ -1,0 +1,50 @@
+# Git keeps the software. Your videos, tracks, labels, models and results stay on your computer.
+
+# ---- videos and other recordings
+*.mp4
+*.MP4
+*.avi
+*.mov
+*.mkv
+*.h264
+
+# ---- your work: labels, models, tracks, results
+experiments/
+joined_videos/
+results/
+database/
+predictions/
+demo_output/
+tracking/runs/
+models/
+shared_models/*.zip
+*.slp
+*.partial.slp
+*.frames.csv
+*.sqlite
+*.arena.png
+*.background.png
+*.log
+
+# ---- the app's settings and cache
+app_settings.json
+.app_cache/
+
+# ---- Python
+**/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# ---- the launcher is built on your computer (launcher/)
+*.exe
+
+# ---- editors and the system
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*

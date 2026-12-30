@@ -1,0 +1,109 @@
+# Tadpole behaviour analysis settings.
+# Thresholds are in body lengths (BL) and seconds, so they transfer across zoom levels
+# and developmental stages. Copy this file, edit, and pass it with --config.
+
+fps: null                  # override the video's frame rate (needed if the video is not found)
+arena_diameter_mm: null    # inner diameter of the dish in mm -> enables mm outputs (e.g. 90)
+view: dorsal               # camera above the dish = dorsal; below = ventral
+time_bin_s: 60.0           # bin width for time-course outputs
+time_bin_merge_short_last: true  # a last bin shorter than half a bin joins the one before (false = own bin, in earlier versions)
+measure_edge_fixes: true   # window-edge, unseen-frame, dish-centre and lap fixes of 2024-11-19 (false = as before)
+start_s: 0.0               # analyse from this time (e.g. skip an acclimation period)...
+end_s: null                # ...until this time (null = end of video)
+align_to_scene_start: false  # true: start_s/end_s count from when the dish appears (skips a slate)
+
+nodes:                     # skeleton node names -> body landmarks (lists are averaged)
+  head: [left eye, right eye]
+  head_fallback: [melanocyte]
+  body: [gut]
+  tail: [tail end]
+  tail_mid: [tail mid]     # optional (skeleton from round 2 on): enables tail_curve_deg
+  left_eye: left eye
+  right_eye: right eye
+  position: head_body_mid  # head_body_mid | head | body | all_nodes
+
+cleaning:
+  min_point_score: 0.2     # drop points SLEAP is less confident about
+  min_run_score: 0.6       # drop whole runs of detections with median confidence below this (dish marks, bubbles)
+  keep_confident_s: 0.5    # ...but keep a continuous stretch this long inside such a run if its median is >=
+  keep_confident_score: 0.85  # this: the real tadpole, chained into a look-alike's run (0 s = off)
+  max_excursion_s: 0.5     # track jumps away and back within this time = a look-alike, dropped
+  drop_flicker_spots: false  # true: leave out detections that flicker on/off at one fixed spot (a mark on the dish)
+  drop_stuck_spots: true  # frames where a mark HELD the track ("Tracking held on one spot") count as not seen (light/dark: dark); false = as before
+  drop_lookalike_leftovers: true  # also drop the short runs (< 1 s) whose raw detection sits on a look-alike next to its dropped frames, and give back short runs where the video shows the tadpole on the spot
+  max_outside_dish_bl: 1.0 # drop detections more than this outside the dish edge (objects beside it, rim glare, wall reflections)
+  max_speed_bl_s: 30.0     # fastest believable swim: no gap filling across bigger jumps, faster "speeds" blanked
+  max_gap_s: 0.35          # linearly fill tracking gaps up to this long
+  smooth_window_s: 0.2     # Savitzky-Golay smoothing window (0 = off)
+  max_jump_bl: 1.5         # single-frame jumps larger than this are treated as errors
+  fix_eye_swaps: true
+  body_length_percentile: 90.0  # high percentile: head-down hovering foreshortens the body
+  nominal_body_length_mm: 7.0   # only if the tadpole is (almost) never detected: BL from the dish scale
+  excursion_points: visible     # look-alike excursion check follows the median of the visible points (old: body = gut point only)
+  frame_rules_in_seconds: true  # frame-count rules (kept confident stretch gaps, flicker run length) timed in seconds, as at 59.94 fps (old: false)
+  position_fallback: offset     # head_body_mid with head or gut missing: shift the seen point by half the nearest head->gut vector (old: jump)
+  jump_neighbours_within_gap: true  # isolated-jump removal only when the neighbouring sightings are within max_gap_s (old: false)
+  window_by_timestamps: true    # find start_s / end_s from the video's frame timestamps when known (old: false = frame / fps)
+
+swim_episodes:             # stretches of continuous swimming between stops (speed hysteresis);
+                           # NOT the lab's "swimming bouts" = ROI visits (roi_n_visits)
+  onset_speed_bl_s: 1.0
+  offset_speed_bl_s: 0.5
+  min_duration_s: 0.1
+  merge_gap_s: 0.1
+  turn_threshold_deg: 30.0 # |heading change| in a swim episode that counts as a turn
+
+stalls:                    # stalling / immobility
+  max_speed_bl_s: 0.25
+  min_duration_s: 1.0
+  tail_active_sd_bl: 0.05  # stalled + tail moving = "hovering"; tail still too = "quiescent"
+  tail_window_s: 0.5
+  flag_immobile_s: 600.0   # QC flag for a quiescent episode this long (10 min)
+
+head:                      # head movements from the two eyes (direction = perpendicular to the eye line)
+  turn_min_deg: 20.0       # head turn = head direction changes >= 20 deg in one direction...
+  turn_max_s: 1.0          # ...going from 10% to 90% of the change within 1 s (while stalled = head scan)
+  tilt_eye_sep_rel: 0.8    # eyes look < 80% of their usual distance apart = head tilted (head-down / rolled)
+
+morphology:                # body size and shape (morphology.py); BL in pixels, zones and PI do not use it
+  lens_k: auto             # lens bend taken out of the mm sizes: auto = by frame size (2.7K 4:3 GoPro Wide -0.575, others 0); a number; 0 = none
+  shape_low: 0.6           # odd body shape = 2 of eye distance, eyes->gut, eyes->gut->tail tip under 0.6x...
+  shape_high: 1.5          # ...or over 1.5x the tadpole's usual
+  odd_shape_min_s: 1.0     # times to check: odd for at least this long (0 = not listed)...
+  odd_shape_share: 0.8     # ...in at least this share of the detected frames in 1 s
+  video_sizes: true        # body length to the tail fin tip, measured on enhanced close-ups of the video (size_video.py)
+
+thigmotaxis:
+  edge_mode: equal_area    # equal_area | fraction | body_lengths | mm
+  edge_value: 0.0          # band width for fraction / body_lengths / mm modes
+
+zones:
+  assign_by: head          # head = eye midpoint (like manual "eyes/most of head in ROI"); or position
+  min_visit_s: 0.2         # ignore zone changes shorter than this (boundary jitter)
+  debounce_first_label: true  # the first zone too must last min_visit_s (false = first label taken however short, in earlier versions)
+  preference_pair: []      # e.g. [light, dark]; empty = ROI (smaller zone) vs the rest
+  sample_every_s: 60.0     # once-per-minute occupancy sampling, comparable to manual scoring
+  post_entry_window_s: 10.0       # speed in the 10 s after each ROI entry...
+  post_entry_min_stay_frac: 0.5   # ...counted if the tadpole stays in >= 50% of that window
+  border_band_bl: 0.5      # approach band around the ROI border for U-turn / crossing counts
+  border_episode_rule: approach  # border entries/exits/returns/rejections: approach = in to the band, out past turnback_from_bl, returns/rejections need a U-turn; band = every run in the band (in earlier versions)
+  turnback_from_bl: 1.5    # turn-back = from >= 1.5 BL away to within border_band_bl of the border and back, no crossing
+  uturn_min_deg: 90.0      # ...a U-turn if the body turned >= 90 deg on the way
+  reentry_max_s: 5.0       # left the ROI and came back within 5 s = quick re-entry
+  head_dip_max_s: 1.0      # ...within 1 s = head dip (head over the border, body stays in); 1-5 s = excursion
+  peek_max_s: 2.0          # visit <= 2 s that leaves by the border it came in = a peek
+  near_border_bl: 1.0      # stalls within 1 BL of the ROI border count as "at the border"
+  hidden_zone: null        # e.g. dark: zone where the tadpole is invisible (light/dark without IR); null on a light-ROI/dark dish = dark (with a note); none = no hidden zone (tadpole seen everywhere)
+  hidden_border_bl: 2.0    # gaps last/next seen this close to the ROI border = time in the hidden zone
+  hidden_zone_auto: true   # tadpole clearly seen over the hidden zone (e.g. infrared light) -> analyse it as a normal zone
+  entry_window_s: 1.0      # entry / exit speed measured over the first / last second of ROI visits
+  max_unassigned_frac: 0.1 # warn "ROI time uncertain" when more of the window than this has no zone
+  bridge_gap_s: 3.0        # tracking gaps up to this long with the same zone on both sides get that zone
+  bridge_roi_gap_s: 30.0   # gaps up to this long with the ROI on both sides get the ROI (lost inside it; 0 = off, in earlier versions)
+  bridge_outside_gap_s: 30.0  # the same for gaps with one zone outside the ROI on both sides, e.g. the light in green/light (0 = off, in earlier versions)
+  untracked_not_outside: true  # untracked frames are not time outside the ROI, nor a quick re-entry (false = in earlier versions)
+  stay_put_bl: 0.5         # gaps of any length ending at the same spot (eyes within this)...
+  stay_put_max_turn_deg: 45.0  # ...facing the same way = resting there unseen (0 = off)
+  stay_put_min_score: 0.5  # ...if the model was confident at both ends (not a flickering look-alike)
+  stay_put_min_border_bl: 0.25  # ...and the eyes were not right at the ROI border (head may have gone over)
+  min_visible_s: 60.0      # light/dark: warn if the tadpole was visible less than this (movement measures unreliable)

@@ -1,0 +1,25 @@
+# Preset: single tadpole, 25% quadrant ROI on a monitor, 14 cm dish, whiteboard slate at the
+# start of the video, 1 min acclimation, then a 15 min trial (the protocol of Barrus et al.
+# 2026 / Udoh et al. 2023 / Hunt et al. 2020). Only differences from the defaults are listed;
+# everything else uses the documented defaults (see `tadpole init-config`).
+#
+# CHECK: arena_diameter_mm should be the INNER diameter at the water line. The dishes are a
+# little under 140 mm inside; measure yours with calipers and put the value here.
+
+arena_diameter_mm: 138.0
+align_to_scene_start: false  # lab rule: times are VIDEO time (the slate is inside the first minute)
+start_s: 60.0                # start at 1:00 of the video...
+end_s: 960.0                 # ...end at 16:00 = exactly 15 min (900 s), so PI = ROI time / 900 s every time
+time_bin_s: 60.0             # per-minute time course, comparable to once-per-minute scoring
+
+cleaning:
+  drop_flicker_spots: true   # leave out detections flickering on/off at one fixed spot (a mark on the
+                             # dish; e.g. a speck in the rim)
+
+zones:
+  assign_by: head            # eye midpoint, like "both eyes / most of the head in the ROI"
+  hidden_zone: dark          # light/dark videos: tadpole invisible over the dark area
+                             # (no effect on green/light videos, which have no 'dark' zone)
+  sample_every_s: 60.0
+  post_entry_window_s: 10.0
+  post_entry_min_stay_frac: 0.5
