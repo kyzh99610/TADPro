@@ -372,7 +372,7 @@ def individuality_html(df: pd.DataFrame, group: str, measures: list[tuple], test
                 "naturally mated, first test): 50th = a typical control.") if pct is not None else ""
     return (f"<style>{_CSS}</style><div class='tp' id='{block_id}'><h2>Each tadpole</h2>"
             "<p>Pick a tadpole from the list, slide through them, or click any dot: its dots light up in every "
-            "chart (dot color = its preference class)." + html.escape(ref_note) + "</p>"
+            "chart (dot color = its preference class; dashed line in the PI chart = chance, 0.25)." + html.escape(ref_note) + "</p>"
             f"<div class='tp-legend'>{legend}</div><div class='tp-bar'><select><option value=''>(no tadpole)</option>"
             "</select><input type='range' min='0' step='1'><button type='button'>Clear</button></div>"
             "<div class='tp-body'><div class='tp-grid'></div><div class='tp-profile'></div></div></div>"

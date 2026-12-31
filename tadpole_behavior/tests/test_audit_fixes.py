@@ -1,6 +1,5 @@
 """Fixes from the 2024-11-12 code audit."""
 
-from pathlib import Path
 
 import numpy as np
 import pandas as pd

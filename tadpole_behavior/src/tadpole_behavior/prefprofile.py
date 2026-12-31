@@ -135,13 +135,13 @@ def explain(row, ref: dict, top: int = 12) -> dict:
     else:
         if pi > INDIFFERENT[1]:  # the limits of the preference classes: the text never says otherwise than the class
             often, long_ = b >= 75, d >= 75
-            how = ("by going in often and staying long" if often and long_ else "mostly by staying long each time"
-                   if long_ else "mostly by going in often" if often else
+            how = ("from going in often and staying long" if often and long_ else "mostly from staying long each time"
+                   if long_ else "mostly from going in often" if often else
                    "from visits that are neither unusually many nor unusually long")
         elif pi < INDIFFERENT[0]:
             rare, short = b <= 25, d <= 25
-            how = ("by going in rarely and leaving quickly" if rare and short else "mostly by leaving quickly each "
-                   "time" if short else "mostly by going in rarely" if rare else
+            how = ("from going in rarely and leaving quickly" if rare and short else "mostly from leaving quickly each "
+                   "time" if short else "mostly from going in rarely" if rare else
                    "from visits that are neither unusually few nor unusually short")
         else:
             how = "close to chance"
@@ -185,8 +185,8 @@ def explain(row, ref: dict, top: int = 12) -> dict:
         if "worth a look" in fits and str(row.get("drug_phase", "")).strip().lower() == "after":
             fits += " It was tested after a drug, which can change how a tadpole moves as well as where it stays."
         summary = (f"Of the {len(traits)} behaviors that go most clearly with the PI in the {ref['n']} control "
-                   f"tadpoles, {n_pref} lean the way of tadpoles that prefer {roi}, {n_avoid} the way of those that "
-                   f"avoid it, and {n_typ} are typical. {fits}")
+                   f"tadpoles, {n_pref} lean{'s' if n_pref == 1 else ''} the way of tadpoles that prefer {roi}, {n_avoid} the way of those that "
+                   f"avoid it, and {n_typ} {'is' if n_typ == 1 else 'are'} typical. {fits}")
     eye = str(row.get("eye_check", "") or "").strip()
     if eye and eye.lower() != "nan":
         summary += f" Checked by eye: {eye}"
@@ -218,7 +218,7 @@ def _bar(t: dict) -> str:
         return "<span class='tpp-n'>–</span>"
     col = TYP_COL if t["label"] in ("typical", "") else PREF_COL if t["lean"] > 0 else AVOID_COL
     lo, w = min(50.0, p), abs(p - 50)
-    return (f"<div class='tpp-bar' title='{p:.0f}th percentile among the controls'><b></b><i style='left:{lo:.0f}%;"
+    return (f"<div class='tpp-bar' title='percentile {p:.0f} among the controls'><b></b><i style='left:{lo:.0f}%;"
             f"width:{max(w, 1.5):.0f}%;background:{col}'></i></div>")
 
 
@@ -458,12 +458,12 @@ def profiles_report(test: str, db_dir=None, keys: list[str] | None = None):
         sub = tab[tab["Preference class"] == c]
         if len(sub):
             routes = sub["How its time in the ROI is made"].value_counts()
-            short.append(f"The {len(sub)} {c}s get there by: " + "; ".join(f"{k} ({v})" for k, v in routes.items())
+            short.append((f"The one {c} gets there by: " if len(sub) == 1 else f"The {len(sub)} {c}s get there by: ") + "; ".join(f"{k} ({v})" for k, v in routes.items())
                          + ".")
     odd = tab[tab["Fits its PI?"].str.contains("worth a look", na=False)]
     if len(odd):
         seen = odd["Checked by eye"].fillna("").astype(str).str.strip() != ""
-        msg = f"{len(odd)} tadpole test(s) behave more like the other side than their PI suggests."
+        msg = f"In {len(odd)} test{'s' if len(odd) != 1 else ''} the tadpole behaved more like the other side than its PI suggests."
         if (~seen).any():
             msg += " Worth a look at the video: " + ", ".join(
                 f"{t} ({c})" for t, c in zip(odd.loc[~seen, "Trial"], odd.loc[~seen, "Preference class"])) + "."
@@ -473,7 +473,7 @@ def profiles_report(test: str, db_dir=None, keys: list[str] | None = None):
 
     e = html.escape
     opts = "".join(
-        f"<optgroup label='{e(c)}s'>" + "".join(
+        f"<optgroup label='{e(c + ('' if c == 'indifferent' else 's'))}'>" + "".join(
             f"<option value='{i['id']}'>Tadpole {e(i['tad'])} - {e(i['trial'])}</option>" for i in infos
             if i["class"] == c) + "</optgroup>" for c in reversed(CLASSES))
     over = "".join(
@@ -496,7 +496,7 @@ table.o th{{background:#f2f2f2;position:sticky;top:0}}select{{font-size:14px;pad
 details{{margin:14px 0}}summary{{cursor:pointer;font-weight:600;color:#1F4E79}}{CSS}</style></head><body>
 <h1>{e(test)}: each tadpole, how it prefers or avoids</h1>
 <p class='sub'>Every tadpole in the database, read against the control tadpoles of this test: the atlas ('what goes
-with the preference') for one tadpole at a time. Made {datetime.now():%d %b %Y %H:%M}. Numbers for graphs:
+with the preference') for one tadpole at a time. Made {datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}. Numbers for graphs:
 each_tadpole.xlsx (one row per tadpole test).</p>
 <div class='short'><h2 style='border:0;margin-top:10px'>In short</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in short)}
 </ul></div>
@@ -518,7 +518,7 @@ duration) count as "many" or "long" from the 75th percentile of the controls, "f
     p = out / "each_tadpole.html"
     p.write_text(tablekit.add(page), encoding="utf-8")
     readme = ([("EACH TADPOLE: HOW IT PREFERS OR AVOIDS", ""), ("Test", test),
-               ("Made", f"{datetime.now():%d %b %Y %H:%M}"),
+               ("Made", f"{datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}"),
                ("Read against", f"{ref['n']} control tadpoles (untreated, naturally mated, first test)"), ("", ""),
                ("IN SHORT", "")] + [("", x) for x in short] + [
               ("", ""), ("THE SHEETS IN THIS FILE", ""),

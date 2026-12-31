@@ -1,6 +1,6 @@
 [project]
 name = "tadpole-behavior"
-version = "0.2.0"
+version = "0.2.1"
 description = "Post-tracking behavioral analysis for single Xenopus tadpole assays (SLEAP pose data)"
 readme = "README.md"
 license = "GPL-3.0-only"

@@ -165,7 +165,7 @@ def test_tracking_held_on_one_spot_is_found():
     again; a tadpole resting at the wall for minutes (normal shape, few arrivals) is not flagged."""
     from tadpole_behavior.review import stuck_spots
 
-    fps, n = 30.0, 27000
+    n = 27000
     long_rest = np.zeros(n, bool)
     long_rest[3000:9000] = True  # 200 s resting in one place, arrived at once
     assert stuck_spots(_stuck_frames(at_spot=long_rest)) == []

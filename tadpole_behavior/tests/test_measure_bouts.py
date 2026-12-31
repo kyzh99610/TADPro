@@ -8,6 +8,7 @@ import dataclasses
 import io
 import os
 import pickle
+import re
 import subprocess
 import sys
 import tarfile
@@ -537,7 +538,8 @@ def test_old_values_reproduce_the_code_before_the_fixes(tmp_path, monkeypatch):
         assert np.isnan(now["metrics"].pop("qc_video_fill_head_err_bl"))
         assert now["metrics"].pop("qc_second_detection_s") == 0  # tracked with one detection per frame
         # the video check of unseen light stretches, and layouts of another recording
-        for k in ("qc_light_gaps_checked", "qc_light_gaps_dark_s", "qc_light_gaps_light_s", "qc_light_gaps_undecided"):
+        for k in ("qc_light_gaps_checked", "qc_light_gaps_dark_s", "qc_light_gaps_light_s", "qc_light_gaps_undecided",
+                  "qc_wall_gaps_checked", "qc_wall_gaps_light_s"):  # the last two: Dec 30, 2024
             assert now["metrics"].pop(k) == 0
         assert not now["metrics"].pop("qc_layout_problem")
         # the video check of resting unseen: no video, so none found and nothing looked at
@@ -547,6 +549,8 @@ def test_old_values_reproduce_the_code_before_the_fixes(tmp_path, monkeypatch):
         for col in ("rest_unseen", "zone_rest", "video_fill"):  # video_fill: filled from the video
             if col in now.get("frames", pd.DataFrame()):
                 assert not now["frames"].pop(col).any()
+        assert now["metrics"].pop("qc_not_filmed_s") == 0  # the camera never hung
+        assert not now["frames"].pop("not_filmed").any()
         # body size and shape: new columns; the body length in mm is the same as before
         for k in ("eye_distance_mm", "body_length_eye_ratio", "qc_frac_shape_odd", "qc_lens_k",
                   "qc_body_length_detections", "qc_eye_distance_detections"):
@@ -585,5 +589,7 @@ def test_old_values_reproduce_the_code_before_the_fixes(tmp_path, monkeypatch):
                 assert now["metrics"].pop(k) == pytest.approx(before["metrics"].pop(k), abs=2)
         for d in (before, now):
             d["warnings"] = [w for w in d["warnings"] if "tail beat" not in w and "was visible for only" not in w]
+            # the warnings were worded anew on Dec 30, 2024: as many of them, with the same numbers in them
+            d["warnings"] = [sorted(set(re.findall(r"\d+(?:\.\d+)?", w))) for w in d["warnings"]]
         for k, v in now.items():
             _assert_same(before[k], v, f"{name}.{k}")

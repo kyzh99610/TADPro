@@ -5,7 +5,7 @@ from .config import AnalysisParams
 from .io import PoseData, load_predictions
 from .pipeline import analyze_batch, analyze_pose, analyze_trial
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = [
     "Arena", "ArenaLayout", "Zone", "AnalysisParams", "PoseData", "load_predictions",
     "analyze_trial", "analyze_pose", "analyze_batch",

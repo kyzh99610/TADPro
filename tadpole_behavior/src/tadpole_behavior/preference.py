@@ -421,7 +421,7 @@ def plot_preference(res: dict, path, title: str = ""):
     ax.axvline(0, color="#898781", lw=1)
     ax.set_xlabel("Seconds from the moment the head crossed the line")
     ax.set_ylabel(f"Speed ({u})")
-    ax.set_title(f"Speed around each entry into the {roi} (band = middle half)", loc="left", fontsize=11)
+    ax.set_title(f"Speed around each entry into the {roi} (line = mean, band = middle half of the entries)", loc="left", fontsize=11)
     ax.legend(fontsize=8.5, loc="upper right")
     ax.grid(axis="y", color="#e1e0d9")
     # where it swam vs rested

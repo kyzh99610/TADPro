@@ -14,7 +14,6 @@ import pytest
 from tadpole_behavior import app_core as core
 from tadpole_behavior import joining as J
 from tadpole_behavior import pipeline, review, runs
-from tadpole_behavior import sleap_ops as ops
 from tadpole_behavior.alone import Busy, alone, write_whole
 from tadpole_behavior.review import REVIEW_FILE, read_review, write_review
 from tadpole_behavior.sleap_ops import Job, Step, run_job

@@ -197,7 +197,11 @@ def problem(e: BaseException) -> dict:
     known = core.file_trouble(e)
     if known:
         return {"error": {"title": known[0], "message": known[1]}}
-    return {"error": {"title": "Something went wrong", "message": f"{type(e).__name__}: {e}"}}
+    text = str(e).strip()
+    if type(e) is ValueError and text[:1].isupper() and text.endswith(".") and " " in text:
+        return {"error": {"title": "That did not work", "message": text}}  # a sentence TADPro wrote for this case
+    return {"error": {"title": "Something went wrong", "message": "TADPro could not do this. Try again; if it happens "
+                      f"again, close TADPro and start it again.\n\nFor whoever looks after TADPro: {type(e).__name__}: {e}"}}
 
 
 def image_url(rgb_or_path, max_side: int | None = None, fmt: str = "jpeg") -> str:
@@ -426,7 +430,7 @@ class Jobs:
     def poll(self, jid: int, since: int = 0, seen: int = 0) -> dict:
         job = self._jobs.get(int(jid))
         if job is None:
-            return {"done": True, "error": {"title": "Unknown job", "message": str(jid)}, "lines": [], "next": since,
+            return {"done": True, "error": {"title": "Not running any more", "message": "TADPro no longer follows this work. Start it again."}, "lines": [], "next": since,
                     "items": [], "seen": seen, "info": {}}
         done = job.done  # read first: what is reported until then goes out with it
         with job.lock:
@@ -451,6 +455,15 @@ def _open_again() -> dict:
 
 
 # ============================================================================ the page's api
+def check_of(row) -> dict:
+    """What to look at in one trial (`check`: the reasons, '' = nothing unusual) and whether its lost time leaves it out
+    of the group comparisons (`left`)."""
+    from .frozen import left_out
+    from .results_book import trial_checks
+
+    return {"check": trial_checks(row), "left": bool(left_out(row.get("qc_picture_froze_s"), row.get("qc_not_filmed_s")))}
+
+
 class Api:
     """What the page can ask for (window.pywebview.api.<name>). Every call answers plain values; a failed check
     answers {"error": {"title", "message"}}. Names starting with _ are not offered to the page."""
@@ -509,7 +522,6 @@ class Api:
 
     # ---------------------------------------------------------------- general
     def init(self) -> dict:
-        from .database import default_dir
 
         st = core.load_settings()
         logo = ops.project_root() / "launcher" / "tadpole.png"
@@ -647,7 +659,7 @@ class Api:
         try:
             return plain([{"name": n, "ok": bool(ok), "detail": d} for n, ok, d in ops.check_environment()])
         except Exception as e:  # noqa: BLE001
-            return [{"name": f"check failed: {e}", "ok": False, "detail": ""}]
+            return [{"name": "This computer could not be checked", "ok": False, "detail": f"Click 'Check again'. ({e})"}]
 
     def home(self, db_dir: str = "") -> dict:
         from .database import DB_FILE, table
@@ -807,7 +819,7 @@ class Api:
         except (zipfile.BadZipFile, ValueError) as e:
             why = "" if isinstance(e, zipfile.BadZipFile) else f"\n\n({e})"
             return {"error": {"title": "Not a model file", "message": f"{Path(path).name} is not a TADPro tracking "
-                              f"model (a .zip made with 'Export a model' in the expert tools).{why}"}}
+                              f"model. Choose a file whose name ends in .model.zip.{why}"}}
         except Exception as e:  # noqa: BLE001
             return problem(e)
         uses = [TESTS[t] for t, n in model_per_test().items() if n == name]
@@ -832,7 +844,10 @@ class Api:
     def join_open(self, folder: str) -> dict:
         """The recordings of a session, at once; join_look finds out the rest."""
         try:
-            s = core.open_session(Path(folder))
+            f = Path(folder)
+            s = core.open_session(f.parent if f.is_file() else f)  # a video of the session was dropped
+        except PermissionError as e:
+            return problem(e)
         except OSError:
             return {"error": {"title": "Folder not found", "message": core.missing_path_message(folder)}}
         self._join[str(s.folder)] = s
@@ -1157,7 +1172,7 @@ class Api:
             rows.append({"key": r["key"], "trial": r["trial"], "test": r["test"], "pi": r.get("roi_frac_time"),
                          "pref": r.get("preference"), "visits": r.get("roi_n_visits"),
                          "bout": r.get("roi_mean_visit_s"), "analysed": str(r.get("analysed", ""))[:16].replace("T", " "),
-                         "made": ranks.get(r["key"], 0), "note": text_value(r.get(NOTE)),
+                         "made": ranks.get(r["key"], 0), "note": text_value(r.get(NOTE)), **check_of(r),
                          "f": {n: r.get(n) for n in names}, "v": v})
         wb = get_setting("social_workbook", d)
         heads = {n: core.FACTOR_HEADS.get(n, (n.replace("_", " "), 0))[0] for n in names}
@@ -1194,7 +1209,7 @@ class Api:
         d = runs.trial_dir(Path(str(r["results_folder"])), r["trial"])
         t = r["trial"]
         return plain({"trial": t, "key": key, "note": text_value(r.get(NOTE)), "folder": str(d),
-                      "test": text_value(r.get("test")), "measures": panel_measures(r),
+                      "test": text_value(r.get("test")), "measures": panel_measures(r), **check_of(r),
                       "report": str(d / f"{t}.report.html"),
                       "heatmap": self._thumb(d / f"{t}.heatmap.png", 420),
                       "path": self._thumb(d / f"{t}.trajectory.png", 420),
@@ -1249,7 +1264,8 @@ class Api:
             return {"error": {"title": "Column name", "message": str(e)}}
         except Exception as e:  # noqa: BLE001
             return problem(e)
-        return {"message": f"{name} = {value or '(yours removed)'} for {len(keys)} trial(s)."}
+        return {"message": (f"{name} = {value}" if value else f"What you typed in '{name}' was removed")
+                + f" for {core._n(len(keys), 'trial')}."}
 
     def db_edit_excel(self, db_dir: str, fresh: bool = False) -> dict:
         from .database import excel_has_changes, export_factors
@@ -1282,7 +1298,7 @@ class Api:
             return {"error": {"title": "Cannot read it back", "message": str(e)}}
         except Exception as e:  # noqa: BLE001
             return problem(e)
-        return {"message": f"{n} value(s) changed from {p.name}."}
+        return {"message": f"{core._n(n, 'value')} changed from {p.name}."}
 
     def db_workbook_start(self, db_dir: str) -> str:
         from .database import DB_FILE, get_setting
@@ -1297,7 +1313,7 @@ class Api:
             res = read_social_workbook(path, Path(db_dir))
         except Exception as e:  # noqa: BLE001
             return problem(e)
-        lines = [f"{res['tadpoles']} tadpoles in {Path(path).name}; {res['trials']} trial(s) in the database got their "
+        lines = [f"{res['tadpoles']} tadpoles in {Path(path).name}; {core._n(res['trials'], 'trial')} in the database got their "
                  "social group. The workbook is read again whenever trials are added."] + list(res["notes"])
         if res["differs_from_name"]:
             lines.append("The workbook differs from the trial name for: " + "; ".join(res["differs_from_name"])
@@ -1310,8 +1326,9 @@ class Api:
         f = Path(folder)
         found = [f] if runs.is_results_folder(f) else runs.list_runs(f)
         if not found:
-            return {"error": {"title": "No results here", "message": f"No summary.csv in {f} or in the folders "
-                              "directly inside it."}}
+            return {"error": {"title": "No results here", "message": f"There are no TADPro results in\n{f}\nor in the folders "
+                              "directly inside it. Choose a run folder (e.g. '2024-11-19 LvD - ...') or the folder "
+                              "that holds your run folders."}}
         lines = []
         for r in found:
             try:
@@ -1333,7 +1350,7 @@ class Api:
         except Exception as e:  # noqa: BLE001
             return problem(e)
         self._undo = (str(db_dir), snap) if n else None
-        return {"message": f"{n} trial(s) taken out of the database.", "undo": bool(n)}
+        return {"message": f"{core._n(n, 'trial')} taken out of the database.", "undo": bool(n)}
 
     def db_undo_remove(self, db_dir: str) -> dict:
         """Put back the trials just taken out, with the information typed for them."""
@@ -1349,7 +1366,7 @@ class Api:
         except Exception as e:  # noqa: BLE001
             return problem(e)
         self._undo = None
-        return {"message": f"{n} trial(s) put back, with the information you typed for them."}
+        return {"message": f"{core._n(n, 'trial')} put back, with the information you typed for them."}
 
     def db_export(self, db_dir: str, path: str) -> dict:
         from .database import export_table

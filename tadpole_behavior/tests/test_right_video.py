@@ -1,6 +1,5 @@
 """Nothing is measured on another recording than the tracked one: cameras use their file names
 again, a piece can be missing, and a saved dish outline can be of another recording."""
-import json
 from pathlib import Path
 
 import cv2

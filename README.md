@@ -91,6 +91,10 @@ flowchart LR
 Marks on the dish, glare and shadows can look like a tadpole to a tracking model. TADPro goes back to the video to tell
 them apart, and lists the moments that a person should check.
 
+Every analysis also checks the video itself, once a second and without the model: did the camera hang, did the dish move,
+did the light change, is the track on a tadpole, is there a second one? A trial with a problem gets a mark in the results
+database, and a recording that froze is left out of the group comparisons.
+
 ## Get started
 
 ### What you need

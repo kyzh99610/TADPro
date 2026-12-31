@@ -97,6 +97,14 @@ def _norm(c: np.ndarray) -> np.ndarray:
     return c - np.nanmedian(c) if np.isfinite(c).any() else c
 
 
+def _usual(crops) -> tuple[np.ndarray, np.ndarray]:
+    """(middle, spread) of a spot in many frames; NaN, without a warning, where it lies outside the video's edge."""
+    stack = np.array(crops)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(stack, axis=0), np.nanstd(stack, axis=0)
+
+
 def _top(z: np.ndarray, frac: float) -> float:
     """Mean of the largest `frac` of the values (the tadpole's head fills only a small part of the square)."""
     v = z[np.isfinite(z)]
@@ -123,9 +131,8 @@ def scores_from_looks(at: list, away: list | None, bg: np.ndarray | None = None,
     if len(A) < 4:
         return out
     if B is not None:
-        Bs = np.array(B)
-        empty = np.nanmedian(Bs, axis=0)
-        sigma = np.maximum(np.nanstd(Bs, axis=0), sigma_floor)
+        empty, spread = _usual(B)
+        sigma = np.maximum(spread, sigma_floor)
         s_away = float(np.median([_top(np.abs(b - empty) / sigma, top_frac) for b in B]))
         out["q"] = float(np.median([_top(np.abs(a - empty) / sigma, top_frac) for a in A]) / max(s_away, 1.0))
         out.update(_empty=empty, _sigma=sigma, _ref=max(s_away, 1.0))  # for the stretch check (drop_mask)
@@ -133,10 +140,9 @@ def scores_from_looks(at: list, away: list | None, bg: np.ndarray | None = None,
             ref = float(np.median([_top(np.abs(b - g) / sigma, top_frac) for b in B]))
             out["q_bg"] = float(np.median([_top(np.abs(a - g) / sigma, top_frac) for a in A]) / max(ref, 1.0))
     elif g is not None:
-        As = np.array(A)
-        m = np.nanmedian(As, axis=0)
-        sigma = np.maximum(np.nanstd(As, axis=0), sigma_floor)
-        ref =float(np.median([_top(np.abs(a - m) / sigma, top_frac) for a in A]))
+        m, spread = _usual(A)
+        sigma = np.maximum(spread, sigma_floor)
+        ref = float(np.median([_top(np.abs(a - m) / sigma, top_frac) for a in A]))
         out["q_bg"] = float(np.median([_top(np.abs(a - g) / sigma, top_frac) for a in A]) / max(ref, 1.0))
     return out
 
@@ -337,7 +343,7 @@ def video_look_alikes(df: pd.DataFrame, read: FrameReader, first_frame: int, bg:
             found.append({**entry, "returns": 0, "score": float("nan"), "bend": float("nan"),
                           "eye_rel": float("nan"), "wall_bl": float("nan"),
                           "reasons": [f"found in the video: the spot looks the same while the tadpole swims elsewhere "
-                                      f"(Q {sc['q']:.2f}{bg_note})"], "mask": at, "_check": check})
+                                      f"(Q = how different it looks: {sc['q']:.2f}, under {Q_MAX:g} = the same{bg_note})"], "mask": at, "_check": check})
     return found
 
 
@@ -438,9 +444,8 @@ def island_scores(df: pd.DataFrame, read: FrameReader, first_frame: int, taken: 
             im = read(first_frame + int(frame_no[i]))
             if im is None:
                 continue
-            Bs = np.array(B)
-            empty = np.nanmedian(Bs, axis=0)
-            sigma = np.maximum(np.nanstd(Bs, axis=0), SIGMA_FLOOR)
+            empty, spread = _usual(B)
+            sigma = np.maximum(spread, SIGMA_FLOOR)
             ref = float(np.median([_top(np.abs(b - empty) / sigma, TOP_FRAC) for b in B]))
             qs.append(_top(np.abs(_norm(crop(im, hx[i], hy[i], h)) - empty) / sigma, TOP_FRAC) / max(ref, 1.0))
         prev = np.flatnonzero(seen[:r[0]])
@@ -480,7 +485,7 @@ def island_look_alikes(df: pd.DataFrame, read: FrameReader, first_frame: int, ta
         found.append({"x": g["x"], "y": g["y"], "seconds": round(n / fps, 1), "share": n / seen_n,
                       "returns": g["n_islands"], "score": float("nan"), "bend": float("nan"), "eye_rel": float("nan"),
                       "wall_bl": float("nan"), "island": True, "q": float(np.median(g["qs"])),
-                      "reasons": [f"found in the video: {g['n_islands']} burst(s) of detection out of nowhere "
+                      "reasons": [f"found in the video: {g['n_islands']} burst{'s' if g['n_islands'] != 1 else ''} of detections out of nowhere "
                                   f"(at most {ISLAND_MAX_S:.0f} s, unseen before and after) that did not move and "
                                   f"where the video shows no tadpole (Q {min(g['qs']):.2f}-{max(g['qs']):.2f})"],
                       "mask": g["mask"]})
@@ -565,7 +570,7 @@ def jump_look_alikes(df: pd.DataFrame, params, raw_head: np.ndarray | None = Non
         found.append({"x": g["x"], "y": g["y"], "seconds": round(n / fps, 2), "share": n / seen_n, "returns": g["n"],
                       "score": float("nan"), "bend": float("nan"), "eye_rel": float("nan"), "wall_bl": float("nan"),
                       "island": True, "jumped": True, "q": float("nan"),
-                      "reasons": [f"{g['n']} short burst(s) of detection (at most {JUMP_BURST_MAX_S:g} s) that the track "
+                      "reasons": [f"{g['n']} short burst{'s' if g['n'] != 1 else ''} of detections (at most {JUMP_BURST_MAX_S:g} s) that the track "
                                   f"jumped to or from faster than a tadpole swims ({JUMP_BL:g} body lengths or more "
                                   "within a frame or two) and that did not move: a mark, not the tadpole"],
                       "mask": g["mask"]})

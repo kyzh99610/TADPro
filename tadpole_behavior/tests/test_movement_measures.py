@@ -1,7 +1,6 @@
 """The movement measures: the tail beat, swim starts (only those seen), pauses,
 head turns (only those that last), and the quarter of the dish of frames that were filled in."""
 import numpy as np
-import pandas as pd
 import pytest
 from test_head import still_tadpole_turning_head
 from test_measure_bouts import REST, ROI, _frames

@@ -340,10 +340,10 @@ def filmed_at(rec: Recording, *names: str):
             return cam, ""
         for off in CLOCK_ERRORS:  # a known camera clock error that lands on the name's date: exact time too
             if (cam + off).date() == d[0]:
-                return cam + off, (f"the camera's clock said {cam.day} {cam:%b %Y} {cam:%H:%M}; corrected by its "
+                return cam + off, (f"the camera's clock said {cam:%b} {cam.day}, {cam:%Y %H:%M}; corrected by its "
                                    "known error")
         fixed = cam + timedelta(days=(d[0] - cam.date()).days)
-        return fixed, (f"the camera's clock said {cam.day} {cam:%b %Y}, so the date in the name is used (the time "
+        return fixed, (f"the camera's clock said {cam:%b} {cam.day}, {cam:%Y}, so the date in the name is used (the time "
                        "of day is the camera's)")
     return cam, ""
 
@@ -451,7 +451,8 @@ def _join(rec: Recording, out: str | Path, overwrite: bool, filmed, check: bool,
             if log:
                 log(f"{out.name}: {c['message']}")
             if not c["ok"]:
-                raise RuntimeError(f"{out.name} is not exactly its pieces ({c['message']}); not kept")
+                raise RuntimeError(f"{out.name} was not exactly the same as its pieces ({c['message']}), so it was deleted. The "
+                                   "pieces are still there: join them again")
         if filmed is not None:
             end = (filmed + timedelta(seconds=got if got == got else 0)).timestamp()
             os.utime(tmp, (end, end))
@@ -560,6 +561,20 @@ def _inserted_header(big: bytes, small: bytes, codec: str) -> bytes | None:
     return None
 
 
+def _byte_stream(packet: bytes) -> bytes | None:
+    """An MP4 video packet as the plain H.264 / H.265 byte stream a decoder reads: a start code before each unit instead
+    of its length. Two packets with the same byte stream are the same picture, however they are cut into units. None
+    when the packet is not made of whole units."""
+    out, i = bytearray(), 0
+    while i + 4 <= len(packet):
+        size = int.from_bytes(packet[i:i + 4], "big")
+        if size < 1 or i + 4 + size > len(packet):
+            return None
+        out += b"\0\0\0\1" + packet[i + 4:i + 4 + size]
+        i += 4 + size
+    return bytes(out) if out and i == len(packet) else None
+
+
 def _keyframe_images(path: Path) -> list[str]:
     """The md5 of every decoded keyframe of the first video stream (decodes keyframes only)."""
     exe = shutil.which("ffmpeg")
@@ -570,12 +585,14 @@ def _keyframe_images(path: Path) -> list[str]:
 
 def check_join(rec: Recording, joined: str | Path, progress=None, stop=None, pieces: list | None = None) -> dict:
     """Is the joined file exactly its pieces, in order? Every sound packet and every video packet must be byte-identical to the
-    pieces', in the same order. The one allowed difference: joining H.264 adds the stream's header data to each
-    keyframe (the same few bytes each time). That is read from the bytes themselves (the keyframe
+    pieces', in the same order. Two differences are allowed. (1) The HERO9 ends a recording with an "end of stream" mark
+    inside the last frame's unit; joining gives the mark a unit of its own: the same bytes, other lengths (_byte_stream; before, TADPro refused every HERO9 H.264 recording). (2) Joining H.264 adds the stream's header data to
+    each keyframe (the same few bytes each time). That is read from the bytes themselves (the keyframe
     is the piece's with that one block added, and the block is only header units: _inserted_header), which takes
     seconds; a keyframe changed in another way is decoded, as before, and must give the identical picture.
     progress(share done), stop (an Event), pieces: the pieces' _packets when they were read already.
-    Returns {'ok', 'video', 'identical', 'keyframes_rewritten', 'extra_bytes', 'decoded', 'audio', 'message'}."""
+    Returns {'ok', 'video', 'identical', 'recut', 'keyframes_rewritten', 'extra_bytes', 'decoded', 'audio',
+    'message'}."""
     joined = Path(joined)
     size = {p: p.stat().st_size for p in [joined] + ([] if pieces else list(rec.parts))}
     done = dict.fromkeys(size, 0)
@@ -595,7 +612,7 @@ def check_join(rec: Recording, joined: str | Path, progress=None, stop=None, pie
         parts = rest.result()
     small = {"video": [(k, *x) for k, p in enumerate(parts) for x in p["video"]],
              "audio": [x for p in parts for x in p["audio"]]}
-    res = {"ok": False, "video": len(big["video"]), "identical": 0, "keyframes_rewritten": 0, "extra_bytes": [],
+    res = {"ok": False, "video": len(big["video"]), "identical": 0, "recut": 0, "keyframes_rewritten": 0, "extra_bytes": [],
            "decoded": False, "audio": len(big["audio"])}
     if len(big["video"]) != len(small["video"]) or len(big["audio"]) != len(small["audio"]):
         res["message"] = (f"packet counts differ: video {len(big['video'])} vs {len(small['video'])} in the pieces, "
@@ -623,8 +640,15 @@ def check_join(rec: Recording, joined: str | Path, progress=None, stop=None, pie
                 files[1 + part].seek(was)
                 headers.add(_inserted_header(files[0].read(sb), files[1 + part].read(ss), big["codec"]))
             else:
-                res["message"] = "a video packet that is not a keyframe differs from the pieces'"
-                return res
+                mine = theirs = None
+                if kb == ks and at >= 0 and was >= 0:
+                    files[0].seek(at)
+                    files[1 + part].seek(was)
+                    mine, theirs = _byte_stream(files[0].read(sb)), _byte_stream(files[1 + part].read(ss))
+                if mine is None or mine != theirs:
+                    res["message"] = "a video packet that is not a keyframe differs from the pieces'"
+                    return res
+                res["recut"] += 1
     finally:
         for f in files:
             f.close()
@@ -918,8 +942,8 @@ def guess_names(folder_name: str, recs: list, tests: list[str | None] | None = N
         who = known
     elif count < len(known) and at[-1:] and at[-1] < len(known):
         who = [known[k] for k in at]
-        none = _said([n for x, n in known if (x, n) not in who])
-        warning = (f"No recording for tadpole {none}" + (" (the camera's recording numbers skip one there). " if skips
+        none = [n for x, n in known if (x, n) not in who]
+        warning = (f"No recording for tadpole{'s' * (len(none) != 1)} {_said(none)}" + (" (the camera's recording numbers skip one there). " if skips
                    else ": the folder name gives more tadpoles than there are recordings. ") + check)
     elif known[-1][1] - known[0][1] + 1 == count:  # every number from the first to the last has a recording
         who, extra = [], []

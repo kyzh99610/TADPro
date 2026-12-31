@@ -99,7 +99,7 @@ def _arena_axes(ax, layout: ArenaLayout, bg: np.ndarray | None, df: pd.DataFrame
     if ring and df is not None and "edge_band_px" in df.attrs:
         ax.add_patch(Circle((a.cx, a.cy), a.r - df.attrs["edge_band_px"], fill=False, ec=MUTED, lw=0.9, ls=(0, (4, 3))))
         handles.append(Line2D([], [], color=MUTED, lw=0.9, ls=(0, (4, 3)),
-                              label="inner edge of the wall ring (same area as the middle)"))
+                              label="inner edge of the wall ring (ring and middle have the same area)"))
     if pad is None:
         pad = frame_pad(None, layout)[0]
     ax.set_xlim(a.cx - a.r - pad, a.cx + a.r + pad)

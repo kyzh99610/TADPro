@@ -616,11 +616,11 @@ def layout_problem(layout: "ArenaLayout", roi_frac: tuple[float, float] = (0.22,
     if apex is not None:
         off = float(np.hypot(apex[0] - layout.arena.cx, apex[1] - layout.arena.cy)) / layout.arena.r
         if off > max_corner:
-            return f"the ROI quarter's corner is {off:.2f} r from the dish center"
+            return f"the ROI quarter's corner is {off:.0%} of the dish radius away from the dish center"
     if gray is not None and min_wall > 0:
         s = wall_support(gray, layout.arena)
         if s < min_wall:
-            return f"the dish wall lies on the circle on only {s:.1%} of the rays (the circle is not on the wall)"
+            return f"the circle is not on the wall of the dish (it meets the wall in only {s:.1%} of the directions checked)"
     return None
 
 

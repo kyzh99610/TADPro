@@ -429,7 +429,7 @@ def names_from_folders(trials: list[tuple[str, list[Path]]], log=None) -> tuple[
                 except OSError:
                     pass
     if renamed and log is not None:
-        log(f"{len(renamed)} trial(s) named for their tadpole from the video folder's name: "
+        log(f"{_n(len(renamed), 'trial')} named for their tadpole from the video folder's name: "
             + ", ".join(f"{c} -> {t}" for t, c in list(renamed.items())[:4]) + (", ..." if len(renamed) > 4 else ""))
     return out, renamed
 
@@ -499,7 +499,8 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
                  metadata: dict | None = None, make_plots: bool = True,
                  extra_warnings: list[str] | None = None, scene_start_s: float = 0.0,
                  decisions: list[dict] | None = None, video_frames=None,
-                 before_writing=None, froze_at_s: float | None = None) -> TrialResult:
+                 before_writing=None, froze_at_s: float | None = None,
+                 not_filmed: list[tuple[int, int]] | None = None) -> TrialResult:
     """decisions: a person's calls on uncertain stretches (review.read_review), applied over
     the automatic zones before anything is counted. video_frames: video frame index -> grey image
     (lookalike.frame_reader), for the video check of spots the track sat on (cleaning.check_spots_in_video).
@@ -541,13 +542,25 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
 
         params = copy.deepcopy(params)
         params.zones.hidden_zone = "dark"
-        warnings.append("This light/dark dish was analyzed with settings that name no hidden zone "
-                        "(zones.hidden_zone), so 'dark' was taken as the zone where the tadpole cannot be seen; "
-                        "zones.hidden_zone_auto still checks whether it can be seen there. Use the lab settings "
-                        "(-c settings.yaml, or the lab protocol in the app) to set this explicitly.")
+        warnings.append("The settings used name no hidden zone, so the dark was taken as the zone where the tadpole "
+                        "cannot be seen, unless the video shows it there. That is right for the lab's light/dark test: "
+                        "nothing to do. The lab protocol in the app sets it by itself (zones.hidden_zone).")
     t0 = scene_start_s if params.align_to_scene_start else 0.0
     n_video = pose.n_frames
     pose, offset = _crop(pose, params, t0)
+    # the camera hung for some seconds and came back (video_health.not_filmed): what it wrote there is one old picture,
+    # so nothing in it is a sighting, a rest or a time in the dark
+    gone = np.zeros(pose.n_frames, bool)
+    for a, b in not_filmed or []:
+        gone[max(0, a - offset):max(0, b - offset)] = True
+    if gone.any():
+        import dataclasses
+
+        def empty(a):
+            return None if a is None else np.where(gone.reshape(-1, *[1] * (a.ndim - 1)), np.nan, a)
+
+        pose = dataclasses.replace(pose, **{k: empty(getattr(pose, k)) for k in (
+            "points", "scores", "instance_scores", "alt_points", "alt_scores", "alt_instance_scores")})
     fps_w = params.fps or pose.fps
     if fps_w and pose.n_frames < fps_w:  # e.g. a recording stopped by accident
         long, start = n_video / fps_w, t0 + params.start_s
@@ -566,8 +579,8 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
             warnings.append(f"The {'live picture' if froze_at_s is not None else 'video'} ends at "
                             f"{int(end_at // 60)}:{end_at % 60:04.1f}, so only {got_s:.1f} s of the "
                             f"requested {want_s:.0f} s window ({t0 + params.start_s:.0f}-{t0 + params.end_s:.0f} s) "
-                            f"could be analyzed. Fractions (roi_frac_time) are out of {got_s:.1f} s; for a score out "
-                            f"of {want_s:.0f} s use the seconds (time_s_<zone>) / {want_s:.0f}.")
+                            f"could be analyzed. The PI and the other shares are out of {got_s:.1f} s; for a PI out of "
+                            f"{want_s:.0f} s divide the seconds in the ROI by {want_s:.0f}.")
     if froze_at_s is not None:
         warnings.append(f"THE CAMERA'S PICTURE FROZE at {_clock(int(froze_at_s))}: from there on the video shows one still "
                         "image, although the sound runs on. What the tadpole did after that was not filmed, so the trial "
@@ -578,8 +591,8 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
     pose, inside_swap = second_inside_dish(pose, params, layout.arena, fallback_bl=params.cleaning.
                                            nominal_body_length_mm * ppm if ppm else float("nan"))
     if inside_swap.any():
-        warnings.append(f"In {inside_swap.sum() / (params.fps or pose.fps):.1f} s of frames the stronger detection lay "
-                        "outside the dish (an object beside it) and the second one inside: the second was used "
+        warnings.append(f"In {inside_swap.sum() / (params.fps or pose.fps):.1f} s the model was surer of something beside "
+                        "the dish than of the tadpole inside it: the one inside was used "
                         "(cleaning.second_inside_dish).")
     cp = clean_pose(pose, params, fallback_bl=params.cleaning.nominal_body_length_mm * ppm if ppm else float("nan"),
                     arena=layout.arena)
@@ -632,7 +645,7 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
         try:
             spots = spots + island_look_alikes(df, video_frames, offset, taken, log=island_checked)
         except Exception as exc:  # noqa: BLE001 - never stops an analysis
-            warnings.append("The video check of bursts of detection out of nowhere (cleaning.check_islands_in_video) "
+            warnings.append("The video check of bursts of detections out of nowhere (cleaning.check_islands_in_video) "
                             f"could not be done: {exc}")
     small_checked: list[dict] = []
     if params.cleaning.drop_small_lookalikes:
@@ -697,34 +710,34 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
         if marks:
             took = (f" For {second_s:.0f} s of them the frame's second detection (tracked with two per frame), away "
                     "from the look-alike, was used instead." if second_s else "")
-            warnings.append(f"A look-alike held the track at {len(marks)} spot(s) for {stuck_dropped_s + second_s:.0f} "
+            warnings.append(f"Something that looks like a tadpole (a mark, glare) held the track at "
+                            f"{len(marks)} spot{'s' if len(marks) != 1 else ''} for {stuck_dropped_s + second_s:.0f} "
                             f"s in all ({'; '.join(', '.join(s['reasons']) for s in marks)}): those frames were "
                             "treated as not seen (cleaning.drop_stuck_spots, or look_alikes in the layout), so the "
                             f"time out of sight is inferred as usual.{took}")
         jumped = [s for s in spots if s.get("jumped")]
         if jumped:
             n_b = sum(s["returns"] for s in jumped)
-            warnings.append(f"{n_b} short burst(s) of detection ({sum(s['seconds'] for s in jumped):.2f} s in all) "
-                            "that the track jumped to faster than a tadpole swims, and that did not move, were treated "
-                            "as not seen: a mark, not the tadpole (cleaning.drop_jump_bursts). Each is listed in the "
-                            "times to check.")
+            warnings.append(f"{n_b} time{'s' if n_b != 1 else ''} ({sum(s['seconds'] for s in jumped):.2f} s in all) the track "
+                            "jumped for a moment to something that does not move, faster than a tadpole swims: a mark, "
+                            "not the tadpole. Those moments were treated as not seen; each is listed in the times to "
+                            "check (cleaning.drop_jump_bursts).")
         smalls = [s for s in spots if s.get("small")]
         if smalls:
             sm_s = sum(int(s["mask"].sum()) for s in smalls) / cp.fps
-            warnings.append(f"{len(smalls)} stretch(es) of detection ({sm_s:.1f} s in all) were far too small to be "
-                            "the tadpole (eye distance and length under 0.6x its own, at low confidence), the track "
-                            "jumped there and away faster than a tadpole swims, and they did not move: a speck or "
-                            "bubbles (cleaning.drop_small_lookalikes). They were treated as not seen, so the time out "
-                            "of sight is inferred as usual; each is listed in the times to check.")
+            warnings.append(f"{len(smalls)} time{'s' if len(smalls) != 1 else ''} ({sm_s:.1f} s in all) the track jumped to "
+                            "something far smaller than the tadpole that does not move: a speck or bubbles. That time "
+                            "was treated as not seen; each stretch is listed in the times to check "
+                            "(cleaning.drop_small_lookalikes: eye distance and length under 0.6x the tadpole's own).")
         islands = [s for s in spots if s.get("island") and not s.get("small") and not s.get("jumped")]
         if islands:
             n_isl = sum(s["returns"] for s in islands)
             isl_s = sum(int(s["mask"].sum()) for s in islands) / cp.fps
-            warnings.append(f"{n_isl} burst(s) of detection out of nowhere ({isl_s:.2f} s in all, at "
-                            f"{len(islands)} place(s)) were not the tadpole: they did not move, and the video there "
-                            "looks the same as when the tadpole is elsewhere (cleaning.check_islands_in_video). They "
-                            "were treated as not seen, so the time out of sight is inferred as usual; each is listed "
-                            "in the times to check.")
+            warnings.append(f"{n_isl} time{'s' if n_isl != 1 else ''} ({isl_s:.2f} s in all, at {len(islands)} "
+                            f"place{'s' if len(islands) != 1 else ''}) the model marked a tadpole out of nowhere that was "
+                            "none: it did not move, and the video there looks the same as when the tadpole is elsewhere. "
+                            "That time was treated as not seen; each stretch is listed in the times to check "
+                            "(cleaning.check_islands_in_video).")
     # unseen stretches filled from the video (video_fill.py, cleaning.fill_from_video): the tadpole's dark shape
     # against the empty dish, followed from the sightings at both ends; not where an area cannot be seen into
     fill_info: dict = {}
@@ -743,13 +756,16 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
                     params.cleaning.fill_max_s, log=fill_log,
                     smooth_window=int(round(params.cleaning.smooth_window_s * cp.fps)),
                     max_outside_bl=params.cleaning.max_outside_dish_bl or 1.0)
+                if (filled & gone).any():
+                    fill_info["filled_s"] -= float((filled & gone).sum() / cp.fps)
+                    filled = filled & ~gone
                 if filled.any():
                     cp = _with_fill(cp, hf, bf, filled, params)
                     df = compute_kinematics(cp, layout, params)
                     left = fill_info["looked_s"] - fill_info["filled_s"]
                     warnings.append(
                         f"{fill_info['filled_s']:.1f} s of unseen frames were filled from the video "
-                        f"({sum(r['filled_s'] > 0 for r in fill_log)} stretch(es)): the tadpole's dark shape against "
+                        f"({sum(r['filled_s'] > 0 for r in fill_log)} stretch{'es' if sum(r['filled_s'] > 0 for r in fill_log) != 1 else ''}): the tadpole's dark shape against "
                         "the empty dish, followed from the sightings at both ends (cleaning.fill_from_video; on this "
                         f"video's seen frames the head put this way lay {fill_info['head_err_bl_median']:.2f} BL from "
                         "the model's, median)."
@@ -792,8 +808,8 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
             + (f"({floor:.1%} of the ROI's floor, and the sloping wall beside it), " if floor >= 0.0005 else
                "(the sloping wall beside the ROI's floor), ")
             + f"so the tadpole can cross there unseen: "
-            f"{hidden_info['cut_gaps']} gap(s) between the border and that video edge ({hidden_info['cut_s']:.1f} s) "
-            f"were counted as '{hidden_info['hidden_zone']}' (zones.cut_edge_bl).")
+            f"{hidden_info['cut_gaps']} gap{'s' if hidden_info['cut_gaps'] != 1 else ''} between the border and that video edge ({hidden_info['cut_s']:.1f} s) "
+            f"{'were' if hidden_info['cut_gaps'] != 1 else 'was'} counted as '{hidden_info['hidden_zone']}' (zones.cut_edge_bl).")
     hz = params.zones.hidden_zone
     if df_held is not None and hz and hz in layout.zone_names:
         # light/dark: the mark is only picked up while the real tadpole is out of sight, i.e. in the dark, so the
@@ -824,12 +840,12 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
         except Exception as exc:  # noqa: BLE001 - never stops an analysis
             warnings.append(f"The video check of unseen time in '{layout.roi_zone()}' "
                             f"(cleaning.check_light_gaps_in_video) could not be done: {exc}")
-        if gap_info.get("dark_s") or gap_info.get("light_s"):
+        if gap_info.get("dark_s") or gap_info.get("light_s") or gap_info.get("wall_s"):
             from .events import runs
 
             was_lost = ~np.isfinite(df[["zone_pt_x_px", "zone_pt_y_px"]].to_numpy(float)).all(axis=1)
             lost = was_lost & (df["zone"] != hz).to_numpy() & ~df["zone_stayed"].to_numpy(bool)
-            hidden_info["hidden_s"] += gap_info["dark_s"]
+            hidden_info["hidden_s"] += gap_info["dark_s"] - gap_info["wall_s"]
             hidden_info["failed_s"], hidden_info["failed_gaps"] = float(lost.sum() / cp.fps), len(runs(lost))
             stay_info["stayed_s"] = float(df["zone_stayed"].sum() / cp.fps)
             stay_info["stayed_gaps"] = len(runs(df["zone_stayed"].to_numpy(bool)))
@@ -838,7 +854,13 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
                    ] if gap_info["dark_s"] else []
             say += [f"{gap_info['light_s']:.1f} s without a zone before with the tadpole in the '{layout.roi_zone()}'"
                     ] if gap_info["light_s"] else []
-            warnings.append(f"The video was looked at for {gap_info['looked']} stretch(es) of 1 s or more in which the "
+            if gap_info["wall_s"]:
+                warnings.append(f"{_n(gap_info['wall_n'], 'time')} ({gap_info['wall_s']:.1f} s in all) the model lost the "
+                                f"tadpole at the wall for a moment, and the video shows it in the '{layout.roi_zone()}' "
+                                f"there: counted as '{layout.roi_zone()}', not as a trip into the '{hz}' "
+                                "(cleaning.check_light_gaps_in_video).")
+        if gap_info.get("dark_s") or gap_info.get("light_s"):
+            warnings.append(f"The video was looked at for {gap_info['looked']} stretch{'es' if gap_info['looked'] != 1 else ''} of 1 s or more in which the "
                             f"model lost the tadpole between two sightings in the '{layout.roi_zone()}': "
                             + " and ".join(say) + " (cleaning.check_light_gaps_in_video).")
     df.attrs["light_gaps"] = gap_log
@@ -848,6 +870,14 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
     df.attrs["clock"] = VideoClock(ft, offset / cp.fps, cp.fps)  # video time of each frame, for the event tables
     auto_zone = df["zone"].to_numpy().copy()  # the computer's call, before any person's decision
     df, dec_info = apply_decisions(df, decisions, layout, params)
+    if gone.any():
+        if "zone_inferred" in df and hidden_info.get("hidden_s"):
+            hidden_info["hidden_s"] -= float((df["zone_inferred"].to_numpy(bool) & gone).sum() / cp.fps)
+        df.loc[gone, "zone"] = ""
+        for c in ("zone_inferred", "zone_bridged", "zone_stayed", "zone_by_person"):
+            if c in df:
+                df.loc[gone, c] = False
+    df["not_filmed"] = gone
     df = annotate_events(df, params)
     # resting unseen (lookalike.rest_unseen, cleaning.check_rest_in_video): the video shows the tadpole still lying
     # where it was last seen at rest; those frames are still (speed 0) in the movement shares and rates (summarize)
@@ -867,6 +897,7 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
         # spot's square.
         if hz:
             left_out = left_out | (zone_now == hz)
+        left_out = left_out | gone
         try:
             rest, rest_tab = rest_unseen(df, video_frames, offset, skip=left_out)
         except Exception as e:  # noqa: BLE001 - the check must never stop an analysis
@@ -966,6 +997,8 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
     m["qc_light_gaps_dark_s"] = round(float(gap_info.get("dark_s", 0.0)), 2)
     m["qc_light_gaps_light_s"] = round(float(gap_info.get("light_s", 0.0)), 2)
     m["qc_light_gaps_undecided"] = int(gap_info.get("undecided", 0))
+    m["qc_wall_gaps_checked"] = int(gap_info.get("wall_looked", 0))
+    m["qc_wall_gaps_light_s"] = round(float(gap_info.get("wall_s", 0.0)), 2)
     if out_dir is not None:
         p = Path(out_dir) / f"{name}.light_gaps.csv"
         if gap_log:
@@ -1020,11 +1053,11 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
     m["n_decisions_applied"] = dec_info["n"]
     m["seconds_decided_by_person"] = dec_info["seconds"]
     if dec_info["n"]:
-        warnings.append(f"{dec_info['n']} stretch(es) of the video ({dec_info['seconds']:.1f} s) were decided by a person "
+        warnings.append(f"{dec_info['n']} stretch{'es' if dec_info['n'] != 1 else ''} of the video ({dec_info['seconds']:.1f} s) {'were' if dec_info['n'] != 1 else 'was'} decided by a person "
                         f"(times_to_check.xlsx) and used instead of the automatic result.")
     if dec_info["skipped"]:
-        warnings.append(f"{dec_info['skipped']} decision(s) in times_to_check.xlsx lie outside the analyzed part of the "
-                        "video and were not used.")
+        warnings.append(f"Not used, because outside the analyzed part of the video: {dec_info['skipped']} "
+                        f"decision{'s' if dec_info['skipped'] != 1 else ''} in times_to_check.xlsx.")
     m["window_start_frame"] = offset
     m["window_start_s"] = offset / cp.fps
     # how the 1:00-16:00 window was found: from the video's own frame timestamps, or frame / fps (steady rate
@@ -1033,6 +1066,21 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
                             else "frame / fps")
     m["qc_window_short_s"] = short_s
     m["qc_picture_froze_s"] = float(froze_at_s) if froze_at_s is not None else float("nan")
+    m["qc_not_filmed_s"] = round(float(gone.sum() / cp.fps), 2)
+    if gone.any():
+        from .events import runs
+        from .frozen import MAX_LOST_S
+
+        holes = runs(gone)
+        clock = df.attrs["clock"]
+        m["qc_not_filmed_gaps"] = len(holes)
+        times = "once" if len(holes) == 1 else f"{len(holes)} times"
+        warnings.append(f"The camera hung {times} and wrote one still picture for {m['qc_not_filmed_s']:.1f} s "
+                        "in all (from " + ", ".join(_clock(round(clock(a))) for a, _ in holes[:8]) + "): that time was not "
+                        "filmed, so it counts in no zone and in no movement measure"
+                        + (f". More than {MAX_LOST_S:.0f} s are lost, so the trial is left out of group comparisons (type "
+                           "exclude = no in the results database to use it anyway)." if
+                           m["qc_not_filmed_s"] > MAX_LOST_S else "."))
     m["scene_start_s"] = scene_start_s
     hidden_on = hidden_info["hidden_zone"] in zone_names if hidden_info["hidden_zone"] else False
     if hidden_on:
@@ -1055,28 +1103,28 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
                 f"of the dish in the video, in case the tadpole was missed there.")
         if hidden_info["failed_s"] > 5:
             warnings.append(
-                f"{hidden_info['failed_gaps']} tracking gap(s) ({hidden_info['failed_s']:.0f} s) began or ended away "
-                "from the ROI border - the tadpole was lost inside the visible area. Those frames are excluded; "
-                "if this is large, label more frames from this video.")
+                f"The tadpole was lost inside the visible area for {hidden_info['failed_s']:.0f} s "
+                f"({hidden_info['failed_gaps']} gap{'s' if hidden_info['failed_gaps'] != 1 else ''} that began or ended "
+                "away from the ROI border). That time is left out; if it is long, label more frames from this video.")
 
     unassigned = m.get("qc_frac_time_unassigned", 0.0)
     if unassigned > params.zones.max_unassigned_frac:
         warnings.append(
-            f"ROI time is UNCERTAIN: {unassigned:.0%} of the window could not be given a zone (the tracker lost "
-            f"the tadpole where it should be visible). roi_frac_time ({m.get('roi_frac_time', np.nan):.2f}) "
-            f"leaves those frames out; the true value lies between {m.get('roi_frac_time_min', np.nan):.2f} "
+            f"The PI is UNCERTAIN: for {unassigned:.0%} of the trial it is not known where the tadpole was (it was "
+            f"lost where it should be visible). The PI ({m.get('roi_frac_time', np.nan):.2f}) leaves that time "
+            f"out; the true value lies between {m.get('roi_frac_time_min', np.nan):.2f} "
             f"and {m.get('roi_frac_time_max', np.nan):.2f}. Check the video, and label frames from it to "
             "improve the model.")
     off = cp.qc.get("frac_detections_outside_dish", 0.0)
     if off > 0.01:
         warnings.append(
-            f"{off:.0%} of detections lay more than {params.cleaning.max_outside_dish_bl:g} body length(s) outside the "
+            f"{off:.0%} of detections lay more than {params.cleaning.max_outside_dish_bl:g} body length{'' if params.cleaning.max_outside_dish_bl == 1 else 's'} outside the "
             "dish (an object or printed mark beside the dish, glare on the rim, or the tadpole's mirror image in the "
             "wall) and were left out. If the dish outline in the arena picture is wrong, fix the layout.")
     if stay_info["stayed_s"] > 10:
         warnings.append(
-            f"{stay_info['stayed_gaps']} tracking gap(s) ({stay_info['stayed_s']:.0f} s) ended with the tadpole at the "
-            "same spot, facing the same way, as when it was lost; they are counted as resting there unseen "
+            f"For {stay_info['stayed_s']:.0f} s ({stay_info['stayed_gaps']} gap{'s' if stay_info['stayed_gaps'] != 1 else ''}) the "
+            "tadpole was lost and then found at the same spot, facing the same way: counted as resting there unseen "
             "(longer ones are listed in times_to_check.xlsx).")
     dropped = cp.qc.get("frac_detections_dropped_low_confidence", 0.0)
     if dropped > 0.05:
@@ -1100,7 +1148,8 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
                             "cleaning.drop_flicker_spots: true in the settings and analyze again.")
     if not np.isfinite(cp.position).all(axis=1).any():
         warnings.append("No confident detection of the tadpole in the analysis window."
-                        + (f" On light/dark videos this means it stayed in '{hidden_info['hidden_zone']}'."
+                        + (f" It is counted as time in '{hidden_info['hidden_zone']}': look at the light part of the "
+                           "video, in case the tadpole was missed there."
                            if hidden_on else ""))
 
     fps = cp.fps
@@ -1110,19 +1159,20 @@ def analyze_pose(pose: PoseData, layout: ArenaLayout, params: AnalysisParams, na
             "slower in it, so the tail beat frequency can read too low (at 60 frames per second these tadpoles beat "
             "their tail 9-12 times a second while swimming). The PI, times, distances and speeds do not depend on it.")
     if m.get("qc_frac_frames_tracked", 1) < 0.9 and not hidden_on:
-        warnings.append(f"Only {m['qc_frac_frames_tracked']:.0%} of frames were tracked; check low-contrast "
-                        "regions (e.g. the dark side) and add labels from failure frames.")
+        warnings.append(f"The tadpole was found in only {m['qc_frac_frames_tracked']:.0%} of the frames. Look at the "
+                        "video where it was lost (often in low contrast, e.g. over the dark) and label frames from there "
+                        "to improve the model.")
     if two_detections:
-        warnings.append("Tracked with two detections per frame (-n 2): the stronger one is used, as tracking with "
-                        "-n 1 would; the second only in frames a look-alike held, where it lies away from the "
-                        "look-alike.")
+        warnings.append("The tracking keeps the two best tadpole-like shapes of each frame (-n 2). The stronger one is "
+                        "used; the second only where the stronger one is a look-alike or lies outside the dish. "
+                        "Nothing to do.")
     elif cp.qc.get("max_instances_in_frame", 1) > 1:
-        warnings.append("Some frames had more than one detection; the highest-confidence one was used. "
-                        "Consider `sleap-track -n 1`.")
+        warnings.append("In some frames the model marked more than one tadpole; the one it was surest of was used.")
     if not zone_names:
         warnings.append("No stimulus zones defined: preference metrics were skipped.")
     if not layout.arena.px_per_mm:
-        warnings.append("arena_diameter_mm not set: distances are in body lengths (BL) only.")
+        warnings.append("The dish diameter is not known, so distances are in body lengths (BL), not in mm. Enter the "
+                        "dish's inside diameter and analyze again (arena_diameter_mm).")
     noise = m.get("qc_head_dir_noise_deg", np.nan)
     if np.isfinite(noise) and noise > params.head.turn_min_deg / 4:
         warnings.append(
@@ -1245,7 +1295,7 @@ def missing_pieces(parts: list[Path]) -> str | None:
     if not lost:
         return None
     what = ", ".join(f"{m[0].group(1).upper()}{k:02d}{m[0].group(3)}" for k in lost)
-    return (f"PIECE MISSING: the camera split this recording, and {what} is not among the videos analyzed. "
+    return (f"PIECE MISSING: the camera split this recording, and {what} {'is' if len(lost) == 1 else 'are'} not among the videos analyzed. "
             + ("The times count from the first piece that is here, so the analysis window is wrong. " if 1 in lost else
                "Everything after it is placed too early. ")
             + "Join all pieces ('Join video pieces'), then analyze the joined video.")
@@ -1363,8 +1413,9 @@ def analyze_trial(predictions: str | Path | list, video: str | Path | None = Non
     scene_start = 0.0
     if params.align_to_scene_start:
         if vid is None or bg is None:
-            warnings.append("align_to_scene_start is on but the video was not found: the window is timed from "
-                            "the first frame. Pass the videos folder.")
+            warnings.append("The video was not found, so the moment the dish appears in it is not known: the times "
+                            "count from the first frame. Give the videos folder and analyze again "
+                            "(align_to_scene_start).")
         else:
             cache = out / f"{name}.scene_start.json" if out else None
             stored = None
@@ -1406,8 +1457,8 @@ def analyze_trial(predictions: str | Path | list, video: str | Path | None = Non
             lay = auto_zones(bg, arena)
         else:  # dish + zones, checked and refitted if implausible (params.arena_check)
             lay = detect_layout(bg, params.arena_diameter_mm, **({} if params.arena_check else {"roi_frac": None}))
-        warnings.append(f"Arena and zones were auto-detected ({lay.notes}). Check {name}.arena.png; "
-                        f"if wrong, edit {name}.arena.yaml and pass it with --layout.")
+        warnings.append(f"The dish and its zones were found automatically ({lay.notes}). Look at {name}.arena.png; "
+                        f"if they are wrong, set them by hand (Expert tools, 'Arena & zones') and analyze again.")
         if out:
             render_layout(bg, lay, out / f"{name}.arena.png")
     else:
@@ -1424,26 +1475,41 @@ def analyze_trial(predictions: str | Path | list, video: str | Path | None = Non
         from .lookalike import frame_reader
 
         frames = frame_reader([(v, int(pp.n_frames)) for v, pp in zip(vids, loaded)])
-    froze_at_s = None
-    if cl.check_frozen_picture and pose.fps and all(v is not None and Path(v).exists() for v in vids):
-        froze_at_s = _froze_at(pose, frames or _reader(vids, loaded), params, scene_start, warnings)
+    froze_at_s, holes, looked = None, [], None
+    if ((cl.check_frozen_picture or params.scene_check) and pose.fps
+            and all(v is not None and Path(v).exists() for v in vids)):
+        read = frames or _reader(vids, loaded)
+        looked = _look_at_video(pose, vids, loaded, read, params, scene_start, warnings)
+        if cl.check_frozen_picture:
+            froze_at_s, holes = _froze_at(pose, looked, read, params, scene_start, warnings)
         if froze_at_s is not None:
             pose = pose.sliced(0, _frame_at(pose, froze_at_s))
-    scene = params.scene_check and vid is not None and bg is not None and len(loaded) == 1
+    scene = params.scene_check and looked is not None and bg is not None
     sizes = params.morphology.video_sizes and vid is not None and bg is not None and len(loaded) == 1
-    if len(loaded) > 1 and vid is not None and (params.scene_check or params.morphology.video_sizes):
-        warnings.append("Analyzed from the camera's pieces: whether the picture was moved or covered during the trial, "
-                        "and the body length to the tail fin tip, are looked at in joined videos only ('Join video "
-                        "pieces', then analyze the joined video).")
+    if len(loaded) > 1 and vid is not None and params.morphology.video_sizes:
+        warnings.append("Analyzed from the camera's pieces: the body length to the tail fin tip is measured in joined "
+                        "videos only ('Join video pieces', then analyze the joined video).")
+
+    # the camera sank in its mount or the dish slid: the track and every picture read from the video are moved back to
+    # where the dish outline was drawn (video_health.camera_path)
+    path = None
+    if cl.follow_camera and looked is not None and bg is not None:
+        path = _camera_path(looked, lay, bg, warnings)
+    filmed = pose
+    if path is not None:
+        from .video_health import steady_reader
+
+        pose = _moved_back(pose, looked.frame, path)
+        frames = steady_reader(frames, looked.frame, path) if frames is not None else None
 
     def before_writing(r: TrialResult, o: Path | None) -> None:
         if scene:
-            _scene_check(r, vid, bg, o, name)
+            _video_checks(r, looked, bg, path)
         if sizes:
-            _video_sizes(r, vid, bg, pose, o, name, params)
+            _video_sizes(r, vid, bg, filmed, o, name, params, None if path is None else (looked.frame, path))
     return analyze_pose(pose, lay, params, name, out, bg, metadata, make_plots, warnings, scene_start,
                         decisions=decisions, video_frames=frames, before_writing=before_writing,
-                        froze_at_s=froze_at_s)
+                        froze_at_s=froze_at_s, not_filmed=holes)
 
 
 def _reader(vids: list, loaded: list):
@@ -1460,28 +1526,63 @@ def _frame_at(pose: PoseData, t: float) -> int:
     return int(round(t * pose.fps))
 
 
-def _froze_at(pose: PoseData, read, params: AnalysisParams, scene_start: float, warnings: list[str]) -> float | None:
-    """The video time (s) at which the picture froze, looked for from the start of the video to the end of the trial
-    (frozen.froze_at); None = it did not. Never fails the analysis."""
-    from .frozen import froze_at
+def _window_frames(pose: PoseData, params: AnalysisParams, scene_start: float) -> tuple[int, int]:
+    """The first and the last frame of the part analyzed (1:00-16:00), in the video's frames."""
+    t0 = scene_start if params.align_to_scene_start else 0.0
+    last = pose.n_frames - 1
+    if params.end_s is not None:
+        last = min(last, _frame_at(pose, params.end_s + t0))
+    return min(_frame_at(pose, params.start_s + t0), last), last
+
+
+def _look_at_video(pose: PoseData, vids: list, loaded: list, read, params: AnalysisParams, scene_start: float,
+                   warnings: list[str]):
+    """One picture per second of the part analyzed (video_health.Pictures), or None. Never fails the analysis."""
+    from .video_health import pictures
 
     try:
-        last = pose.n_frames - 1
-        if params.end_s is not None:
-            end = params.end_s + (scene_start if params.align_to_scene_start else 0.0)
-            last = min(last, _frame_at(pose, end))
-        found = froze_at(read, 0, last, pose.fps)
+        first, last = _window_frames(pose, params, scene_start)
+        found = pictures([(v, int(pp.n_frames)) for v, pp in zip(vids, loaded)], first, last, read, pose.fps)
+        if found is not None:
+            return found
+        why = "its pictures could not be read"
+    except Exception as exc:  # noqa: BLE001 - the video cannot be read: the analysis goes on without the checks
+        why = str(exc)
+    warnings.append(f"THE VIDEO ITSELF COULD NOT BE CHECKED (a stuck picture, a moved dish, a changed light): {why}. "
+                    "Look through the video once.")
+    return None
+
+
+def _froze_at(pose: PoseData, looked, read, params: AnalysisParams, scene_start: float,
+              warnings: list[str]) -> tuple[float | None, list[tuple[int, int]]]:
+    """(the video time (s) at which the picture froze for good, or None; the stretches in which it only hung and came
+    back, as frames [first, end) of the video). Never fails the analysis."""
+    from .frozen import froze_at
+    from .video_health import not_filmed
+
+    try:
+        first, last = _window_frames(pose, params, scene_start)
+        if looked is None:  # one frame every 30 s, from the start of the video: only a long freeze is found
+            found = froze_at(read, 0, last, pose.fps)
+            gone = [] if found is None else [(found[0], found[1] + 1, last - found[1] < 5 * pose.fps)]
+        else:
+            gone = not_filmed(looked, read, last, pose.fps)
+            if gone and gone[-1][2] and gone[-1][0] <= first:  # stuck before the trial began: since when?
+                found = froze_at(read, 0, last, pose.fps)
+                gone[-1] = (found[0] if found else gone[-1][0], *gone[-1][1:])
     except Exception as exc:  # noqa: BLE001 - the video cannot be read: the analysis goes on without this check
         warnings.append(f"Whether the camera's picture froze (cleaning.check_frozen_picture) could not be checked: {exc}")
-        return None
-    if found is None:
-        return None
+        return None, []
+    holes = [(a, b) for a, b, end in gone if not end]
+    since = next((a for a, _, end in gone if end), None)
+    if since is None:
+        return None, holes
     ft = pose.frame_times
-    return float(ft[found[0]]) if ft is not None and len(ft) == pose.n_frames else found[0] / pose.fps
+    return float(ft[since]) if ft is not None and len(ft) == pose.n_frames else since / pose.fps, holes
 
 
 def _video_sizes(res: TrialResult, vid: Path, bg: np.ndarray, pose: PoseData, out: Path | None, name: str,
-                 params: AnalysisParams) -> None:
+                 params: AnalysisParams, moved: tuple[np.ndarray, np.ndarray] | None = None) -> None:
     """Body length to the tail fin tip, measured on enhanced close-ups of the video (size_video.py), with the
     frames measured kept in NAME.size_video.csv: a later analysis whose track has not moved at those frames reuses
     them instead of reading the video again. Never fails the analysis."""
@@ -1503,6 +1604,13 @@ def _video_sizes(res: TrialResult, vid: Path, bg: np.ndarray, pose: PoseData, ou
             m["qc_size_video_note"] = f"not measured: tracked with {m['tracking_model']}, {rec} is in use"
             return
         df = res.frames
+        if moved is not None:  # the video is read here as it was filmed: positions as filmed, too
+            i = np.arange(len(df)) + int(df.attrs.get("window_start_frame", 0))
+            df = df.copy()
+            for k, side in enumerate(("_x_px", "_y_px")):
+                step = np.interp(i, moved[0], moved[1][:, k])
+                for c in [c for c in df.columns if c.endswith(side) or c == side[1:]]:
+                    df[c] = df[c] + step
         shape = pose.frame_shape or tuple(bg.shape[:2])
         k = lens_k(params.morphology.lens_k, shape)
         ppm = undistorted_px_per_mm(res.layout.arena, k, shape)
@@ -1522,30 +1630,52 @@ def _video_sizes(res: TrialResult, vid: Path, bg: np.ndarray, pose: PoseData, ou
         res.warnings.append(f"Body length on the video could not be measured ({e}).")
 
 
-def _scene_check(res: TrialResult, vid: Path, bg: np.ndarray, out: Path | None, name: str) -> None:
-    """Something large changed in the picture during the analysed part? (scene_check.py) Adds the stretches to the
-    trial's times to check and two numbers to its results; never fails the analysis. Runs before the trial's own
-    files are written (analyze_pose's before_writing), so they include it."""
-    from .review import _clock as review_clock  # the workbook's format, e.g. 1:40.3
-    from .scene_check import add_to_checks, check
+def _n(n: int, what: str) -> str:
+    """1 trial, 2 trials."""
+    return f"{n} {what}{'s' * (n != 1)}"
 
-    m = res.metrics
+
+def _camera_path(looked, layout: ArenaLayout, bg: np.ndarray, warnings: list[str]) -> np.ndarray | None:
+    from .video_health import camera_path
+
     try:
-        start = float(m.get("window_start_s") or 0.0)
-        end = start + float(m.get("duration_s") or 0.0)
-        r = check(vid, bg, start, end, out / f"{name}.scene_check.json" if out else None, _video_id(vid))
-    except Exception as e:  # noqa: BLE001 - an optional check
-        res.warnings.append(f"The check for changes in the picture could not run ({e}).")
+        skip = np.zeros(len(looked.frame), bool)
+        for a, b in looked.stuck():
+            skip[a:b + 1] = True
+        return camera_path(looked, layout, bg, skip)
+    except Exception as exc:  # noqa: BLE001 - the analysis goes on with the outline standing still, as before
+        warnings.append(f"Whether the camera moved (cleaning.follow_camera) could not be measured: {exc}")
+        return None
+
+
+def _moved_back(pose: PoseData, at: np.ndarray, path: np.ndarray) -> PoseData:
+    """The pose with the camera's movement (path at the frames `at`, in pixels) taken out."""
+    import dataclasses
+
+    i = np.arange(pose.n_frames)
+    move = np.column_stack([np.interp(i, at, path[:, k]) for k in (0, 1)])[:, None, :]
+    return dataclasses.replace(pose, points=pose.points - move,
+                               alt_points=None if pose.alt_points is None else pose.alt_points - move)
+
+
+def _video_checks(res: TrialResult, looked, bg: np.ndarray, path: np.ndarray | None = None) -> None:
+    """The recording and the track against one picture per second of the video, without the model: large changes
+    (scene_check.py), the dish or the camera moved, the stimulus changed, and whether the track lies on a tadpole-like
+    shape (video_health.py). Adds what it finds to the trial's times to check and to its results; it changes no other
+    number and never fails the analysis. Runs before the trial's own files are written (before_writing)."""
+    from . import video_health as vh
+    from .review import _clock as review_clock  # the workbook's format, e.g. 1:40.3
+
+    m, df = res.metrics, res.frames
+    try:
+        out = vh.trial_checks(looked, res.layout, df, m, bg, path)
+    except Exception as e:  # noqa: BLE001 - extra checks
+        res.warnings.append(f"The checks of the video itself could not run ({e}).")
         return
-    st = r["stretches"]
-    m["qc_scene_changes"] = len(st)
-    m["qc_scene_changed_s"] = round(sum(s["end"] - s["start"] for s in st), 1)
-    if st:
-        fps = float(res.frames.attrs.get("fps") or 30.0)
-        res.checks = add_to_checks(res.checks, st, fps, review_clock)
-        m["n_times_to_check"] = int(len(res.checks))
-        res.warnings.append(f"{len(st)} stretch(es) where a large part of the picture changed during the analyzed "
-                            "part (hands, the whiteboard, the dish moved or the lights?): listed in times_to_check.xlsx.")
+    m.update(out["measures"])
+    res.checks = vh.add_to_checks(res.checks, out["rows"], df, review_clock)
+    m["n_times_to_check"] = int(len(res.checks))
+    res.warnings.extend(out["warnings"])
 
 
 def collect_inputs(inputs: list[str]) -> list[Path]:
@@ -1612,14 +1742,19 @@ def analyze_batch(inputs: list[str], out_dir: str | Path, params: AnalysisParams
         meta, written, inc_col, info_cols = read_trial_sheet(metadata_csv)
     from .review import REVIEW_FILE, read_review, remember_decisions
 
+    files = collect_inputs(inputs)
+    before = _earlier_summary(out)
+    if not files:
+        log(f"No predictions files (.slp / .analysis.h5) found in: {', '.join(map(str, inputs))}")
+        if before is not None and len(before):  # never an empty table over a filled one
+            log(f"Nothing was changed: the earlier results of {_n(len(before), 'trial')} in {out} stay as they are.")
+            before.attrs.update(stopped=False, n_analysed=0, n_trials=0)
+            return before
     prev_review, decisions = read_review(out / REVIEW_FILE, log=log, put_aside=True)
     n_dec = sum(len(v) for v in decisions.values())
     if n_dec:
-        log(f"Using {n_dec} decision(s) you made in {REVIEW_FILE} ({len(decisions)} trial(s)).")
+        log(f"Using {_n(n_dec, 'decision')} you made in {REVIEW_FILE} ({_n(len(decisions), 'trial')}).")
     rows, bins, checks = [], [], []
-    files = collect_inputs(inputs)
-    if not files:
-        log(f"No predictions files (.slp / .analysis.h5) found in: {', '.join(map(str, inputs))}")
     clashes: list = []
     trials = group_trials(files, clashes)
     if len(trials) < len(files):
@@ -1633,7 +1768,7 @@ def analyze_batch(inputs: list[str], out_dir: str | Path, params: AnalysisParams
         here = {_sheet_key(n) for n, _ in trials} | {_sheet_key(c) for c in camera_of.values()}
         unmatched = [written[k] for k in meta if k not in here]
         if unmatched:
-            log(f"{len(unmatched)} row(s) of the trial sheet match no trial here: {', '.join(unmatched[:5])}"
+            log(f"{_n(len(unmatched), 'row')} of the trial sheet {'matches' if len(unmatched) == 1 else 'match'} no trial here: {', '.join(unmatched[:5])}"
                 + (", ..." if len(unmatched) > 5 else ""))
 
     def sheet(name: str) -> dict | None:  # a trial named from its folder still matches a row with its camera name
@@ -1648,10 +1783,17 @@ def analyze_batch(inputs: list[str], out_dir: str | Path, params: AnalysisParams
         only = {next((t for t, c in camera_of.items() if c == n), n) for n in only}  # camera names asked for
         missing = sorted(set(only) - {n for n, _ in trials})
         if missing:
-            log(f"{len(missing)} trial(s) asked for are not here: {', '.join(missing)}")
+            log(f"{_n(len(missing), 'trial')} asked for {'is' if len(missing) == 1 else 'are'} not here: {', '.join(missing)}")
     n_trials = sum(1 for n, _ in trials if not excluded(n) and (only is None or n in only))
     stopped_at = None
     left_as_before: list[str] = []  # not in `only`: their earlier results are kept
+    here_now = {n for n, _ in trials} | set(camera_of.values())  # (an earlier result may still have its camera name)
+    lost = [] if before is None else [n for n in before["trial"].astype(str) if n not in here_now]
+    if lost and only is not None:
+        left_as_before += lost
+    elif lost:
+        log(f"WARNING: {_n(len(lost), 'trial')} of the earlier results {'has' if len(lost) == 1 else 'have'} no tracking file here any "
+            f"more, so {'it is' if len(lost) == 1 else 'they are'} not in the new table: {', '.join(lost[:8])}{', ...' if len(lost) > 8 else ''}")
     for k, (name, parts) in enumerate(trials, 1):
         if should_stop is not None and should_stop():
             log("Stopped by user.")
@@ -1704,14 +1846,14 @@ def analyze_batch(inputs: list[str], out_dir: str | Path, params: AnalysisParams
     if stopped_at is not None:
         rest = [n for n, _ in trials[stopped_at:] if not excluded(n)]
         rows += _not_reached(rest, out, sheet, bins, checks, prev_review, log)
-        log(f"Stopped: {n_analysed} of {n_trials} trial(s) analyzed in this run; the other {len(rest)} keep their "
+        log(f"Stopped: {n_analysed} of {_n(n_trials, 'trial')} analyzed in this run; the other {len(rest)} keep their "
             "earlier results (or are marked 'not analyzed (stopped)' if there were none).")
     if left_as_before:
         rows += _not_reached(left_as_before, out, sheet, bins, checks, prev_review, log,
                              status="not analyzed (not in the trials asked for)")
         order = {n: i for i, (n, _) in enumerate(trials)}
         rows.sort(key=lambda r: order.get(str(r.get("trial")), len(order)))
-        log(f"Analyzed {n_analysed} trial(s) asked for; the other {len(left_as_before)} keep their earlier results.")
+        log(f"Analyzed {_n(n_analysed, 'trial')} asked for; the other {len(left_as_before)} keep their earlier results.")
     summary = pd.DataFrame(rows)
     save_table(summary, out / "summary.csv", log)
     allbins = pd.concat(bins) if bins else None
@@ -1745,6 +1887,18 @@ def _remove_quietly(p: Path) -> None:
         p.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _earlier_summary(out: Path) -> pd.DataFrame | None:
+    """The summary.csv that is in the results folder now (None: there is none, or it cannot be read)."""
+    from .runs import summary_file
+
+    f = summary_file(out)
+    try:
+        df = pd.read_csv(f, dtype={"trial": str}, low_memory=False) if f.exists() else None
+    except (OSError, ValueError):
+        return None
+    return df if df is not None and "trial" in df else None
 
 
 def _not_reached(rest: list[str], out: Path, sheet, bins: list, checks: list, prev_review: pd.DataFrame | None,
@@ -1798,7 +1952,7 @@ def write_review_file(checks: pd.DataFrame, out: Path, previous: pd.DataFrame | 
     try:
         write_review(checks, out / REVIEW_FILE, previous)
         n_trials = checks["trial"].nunique() if len(checks) else 0
-        log(f"{len(checks)} uncertain time(s) in {n_trials} trial(s) listed in {REVIEW_FILE} - check the long ones "
+        log(f"{_n(len(checks), 'uncertain time')} in {_n(n_trials, 'trial')} listed in {REVIEW_FILE} - check the long ones "
             "and type your decision there; the next analysis of this folder uses them.")
     except PermissionError:
         alt = out / REVIEW_FILE.replace(".xlsx", " (new).xlsx")

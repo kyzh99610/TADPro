@@ -96,6 +96,28 @@ def test_only_changes_are_copied_and_nothing_is_deleted(lab):
     assert not list(lab.out.rglob("*" + bk.COPYING))
 
 
+def test_a_read_only_copy_on_an_exfat_drive_is_renewed(lab, monkeypatch):
+    """An exFAT drive answers "the file exists" (not "no permission") when a read-only copy is to be replaced: git's
+    files were never renewed there, and every backup named them again as open in another program."""
+    lab.go()
+    real = os.replace
+
+    def exfat(a, b):
+        if os.path.exists(b) and not os.stat(b).st_mode & stat.S_IWRITE:
+            raise FileExistsError(17, "Cannot create a file when that file already exists", str(b))
+        real(a, b)
+
+    f = lab.src / "app_settings.json"
+    f.write_text('{"a": 2}')
+    later(f)
+    os.chmod(lab.out / "app_settings.json", stat.S_IREAD)
+    monkeypatch.setattr(bk.os, "replace", exfat)
+    done = lab.go()
+    assert done.files == 1 and not done.open_files
+    assert (lab.out / "app_settings.json").read_text() == '{"a": 2}'
+    assert not list(lab.out.rglob("*" + bk.COPYING))
+
+
 def test_the_database_is_copied_whole_while_something_is_written(lab):
     c = sqlite3.connect(lab.db)
     c.execute("BEGIN IMMEDIATE")

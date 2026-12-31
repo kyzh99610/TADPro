@@ -1,7 +1,6 @@
 """Audit fixes in the results database (database.py) and the 'tadpole db' command: trial names, one test per
 tadpole, exclude = yes, Excel round trip against the export, group names, report folders."""
 
-import re
 from pathlib import Path
 
 import numpy as np
@@ -110,7 +109,7 @@ def test_workbook_groups_are_for_the_labs_own_tadpoles(tmp_path):
     database.add_results(_results(tmp_path / "run", ["LvDtad420_1-2-24", "LABAivf_420_11-2-24",
                                                      "LabBivf_421_10-29-24"]), db, log=QUIET)
     res = database.read_social_workbook(wb, db)
-    assert res["trials"] == 1 and any("IVF trial(s)" in n and "LABAivf_420" in n for n in res["notes"])
+    assert res["trials"] == 1 and any("IVF trial" in n and "LABAivf_420" in n for n in res["notes"])
     soc = database.table(db)[0].set_index("trial")["social_group"]
     assert soc["LvDtad420_1-2-24"] == "dense"
     assert pd.isna(soc["LABAivf_420_11-2-24"]) and pd.isna(soc["LabBivf_421_10-29-24"])
@@ -137,11 +136,11 @@ def test_an_excluded_first_test_is_not_replaced_by_a_later_one(tmp_path):
     database.set_factor(["LvD|single401_Trial2_10-2-24"], "exclude", "yes", db)  # a repeat: no effect
     text = database.standard_report("social", "LvD", db).read_text(encoding="utf-8")
     assert "single 3, sparse 4" in text
-    assert "1 tadpole(s) whose first test is marked exclude = yes are left out (their later tests are not used " \
+    assert "1 tadpole whose first test is marked exclude = yes left out (their later tests are not used " \
            "instead)" in text
     page = database.factors_report("LvD", db)
     text = page.read_text(encoding="utf-8")
-    assert "7 tadpoles, PI" in text and "1 tadpole(s) whose first test is marked exclude = yes" in text
+    assert "7 tadpoles, PI" in text and "1 tadpole whose first test is marked exclude = yes" in text
     used = pd.read_excel(page.parent / "what_goes_with_the_preference.xlsx", sheet_name="Tadpoles")["trial"]
     assert "single400_Trial2_10-2-24" not in set(used) and "single400_Trial1_10-1-24" not in set(used)
 
@@ -155,14 +154,14 @@ def test_factors_report_counts_each_tadpole_once(tmp_path):
     page = database.factors_report("LvD", db)
     text = page.read_text(encoding="utf-8")
     assert "10 tadpoles, PI" in text and "Control tadpoles: untreated and naturally mated, one test per tadpole" in text
-    assert "4 trial(s) after a drug" in text and "6 repeat test(s) of the same tadpole" in text
+    assert "4 trials after a drug" in text and "6 repeat tests of the same tadpole" in text
     readme = pd.read_excel(page.parent / "what_goes_with_the_preference.xlsx", sheet_name="Read me", header=None)
     assert "Who is included" in set(readme[0])
     # your selection: one test per tadpole, but trials after a drug are kept
     keys = [f"LvD|{t}" for t in singles + after]
     page = database.factors_report("LvD", db, keys=keys)
     text = page.read_text(encoding="utf-8")
-    assert "10 tadpoles, PI" in text and "Your selection: 10 LvD tadpole(s)" in text
+    assert "10 tadpoles, PI" in text and "Your selection: 10 LvD tadpoles" in text
     used = set(pd.read_excel(page.parent / "what_goes_with_the_preference.xlsx", sheet_name="Tadpoles")["trial"])
     assert set(after) <= used and not any("Trial2" in t for t in used)
 
@@ -176,7 +175,7 @@ def test_compare_report_one_test_per_tadpole_in_each_group(tmp_path):
     database.add_results(_results(tmp_path / "run", trials, pi=pi), db, log=QUIET)
     page = database.compare_report("LvD", "drug_phase", "tadpole", db)
     text = page.read_text(encoding="utf-8")
-    assert "6 repeat test(s) of the same tadpole within a drug phase group left out" in text
+    assert "6 repeat tests of the same tadpole within a drug phase group left out" in text
     data = pd.read_csv(page.parent / "data.csv")
     assert len(data) == 12 and data["drug_phase"].value_counts().to_dict() == {"before": 6, "after": 6}
     assert set(data.loc[data["drug_phase"] == "before", "trial"]) == {f"tad{t}_LvD_PreFLX_5-17-24" for t in tads}
@@ -263,7 +262,7 @@ def test_cli_db_add_needs_folders_and_goes_on_after_a_bad_one(tmp_path, capsys):
     good = _results(tmp_path / "good", ["tad1_LvD_1-2-24", "tad2_LvD_1-2-24"])
     with pytest.raises(SystemExit) as e:
         cli.main(["db", "add", str(tmp_path / "no_such_folder"), str(good), "--db", str(db), "--test", "LvD"])
-    assert "1 folder(s) could not be added" in str(e.value.code)
+    assert "1 folder could not be added" in str(e.value.code)
     err = capsys.readouterr().err
     assert "Not added" in err and "no_such_folder" in err and "--test not used by 'db add'" in err
     assert len(database.table(db)[0]) == 2  # the good folder after the bad one was added
@@ -284,9 +283,9 @@ def test_a_trial_2_is_a_repeat_even_without_its_trial_1(tmp_path):
     first, notes = database.untreated_first_tests(df)
     assert set(first["trial"]) == {f"single{400 + i}_Trial1_10-1-24" for i in range(3)} | \
         {f"dense{430 + i}_LvD_10-6-24" for i in range(3)}
-    assert any("2 test(s) labeled Trial 2 or later left out as repeat tests, although no Trial 1 of that tadpole in this "
+    assert any("2 tests labeled Trial 2 or later left out as repeat tests, although no Trial 1 of that tadpole in this "
                "test is in the database" in n and "dense420_Trial2_10-6-24" in n for n in notes)
-    assert any("3 repeat test(s) of the same tadpole" in n for n in notes)  # the three with their Trial 1
+    assert any("3 repeat tests of the same tadpole" in n for n in notes)  # the three with their Trial 1
     by_trial, _ = database.first_tests(df, within="trial_no")
     assert len(by_trial) == 11  # every trial is kept when trial number is the comparison itself
     text = database.standard_report("social", "LvD", db).read_text(encoding="utf-8")
@@ -304,7 +303,7 @@ def test_drug_report_pairs_the_same_tadpoles_before_and_after(tmp_path):
     page = database.drug_report("FLX", "LvD", db)
     text = page.read_text(encoding="utf-8")
     assert "Included: 5 naturally mated LvD tadpoles tested before and after FLX, paired by tadpole" in text
-    assert "1 tadpole(s) tested only before or only after FLX left out" in text and "tad430_LvD_FLX_5-19-24" in text
+    assert "1 tadpole tested only before or only after FLX left out" in text and "tad430_LvD_FLX_5-19-24" in text
     comp = pd.read_excel(next(page.parent.glob("*.xlsx")), sheet_name="All statistics")
     pi = comp.set_index("Measure code").loc["roi_frac_time"]
     assert "same animals" in pi["Test"] and int(pi["Tadpole pairs"]) == 5
@@ -350,14 +349,14 @@ def test_ivf_drug_pairs_have_their_own_report(tmp_path):
     page = database.drug_report("FLX", "LvD", db)
     text = page.read_text(encoding="utf-8")
     assert "Included: 5 naturally mated LvD tadpoles tested before and after FLX" in text
-    assert "4 IVF tadpole(s) given FLX left out" in text and "IVF FLX before vs after" in text
+    assert "4 IVF tadpoles given FLX left out" in text and "IVF FLX before vs after" in text
     after = pd.read_csv(page.parent / "data.csv")[["trial", "roi_frac_time"]].sort_values("trial")
     pd.testing.assert_frame_equal(before, after.reset_index(drop=True))  # the IVF pairs change nothing here
     own = database.drug_report("FLX", "LvD", db, mating="IVF")
     assert own.parent.name == "IVF FLX before vs after" and own.parent.parent == page.parent.parent
     text = own.read_text(encoding="utf-8")
     assert "Included: 4 IVF LvD tadpoles tested before and after FLX" in text
-    assert "5 naturally mated tadpole(s) given FLX left out" in text
+    assert "5 naturally mated tadpoles given FLX left out" in text
     assert set(pd.read_csv(own.parent / "data.csv")["trial"]) == set(ivf)
     with pytest.raises(ValueError, match="No LvD trials of IVF tadpoles with pCPA"):
         database.drug_report("pCPA", "LvD", db, mating="IVF")
@@ -377,7 +376,7 @@ def test_age_report_groups_by_dpf_and_correlates(tmp_path):
     text = page.read_text(encoding="utf-8")
     assert page.parent.name == "Age" and page.parent.parent.name == "LvD - light vs dark"
     assert "Included: 10 untreated, naturally mated LvD tadpoles with a recorded age" in text
-    assert "2 IVF tadpole(s) left out" in text and "Spearman with dpf, PI" in text
+    assert "2 IVF tadpoles left out" in text and "Spearman with dpf, PI" in text
     sp = pd.read_csv(page.parent / "spearman_vs_dpf.csv")
     assert "roi_frac_time" in set(sp["column"]) and sp["q"].notna().all()
     again = database.age_report("LvD", db)

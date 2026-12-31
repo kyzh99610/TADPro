@@ -84,9 +84,11 @@ def check_environment() -> list[tuple[str, bool, str]]:
     """(item, ok, detail) rows for the start page."""
     rows = []
     tools = find_sleap()
-    rows.append(("SLEAP 1.6 (labeling GUI / training / tracking)", tools.ok,
-                 str(tools.sleap_label.parent) if tools.sleap_label else "not found - run \"Set up this computer.bat\" (docs/ENVIRONMENT.md)"))
-    gpu = "not found"
+    rows.append(("SLEAP 1.6 (finds the tadpole in the videos)", tools.ok,
+                 str(tools.sleap_label.parent) if tools.ok and tools.sleap_label else "not found, or not complete. Double-click "
+                 "'Set up this computer.bat' in the project folder, then start TADPro again"))
+    gpu = ("not found. TADPro works without it, but tracking a video then takes much longer, and training a model is not "
+           "practical. If this computer has an NVIDIA card, install its driver from nvidia.com and restart the computer")
     ok_gpu = False
     smi = shutil.which("nvidia-smi")
     if smi:
@@ -97,17 +99,19 @@ def check_environment() -> list[tuple[str, bool, str]]:
                 gpu, ok_gpu = out.stdout.strip().splitlines()[0], True
         except Exception:
             pass
-    rows.append(("NVIDIA GPU (needed for fast training)", ok_gpu, gpu))
+    rows.append(("NVIDIA graphics card (makes tracking fast)", ok_gpu, gpu))
     models = list_models()
-    rows.append(("Trained tadpole models", bool(models), ", ".join(models) if models else "none yet - import a shared .model.zip (tadpole model import) or train one in step 2"))
+    rows.append(("Trained tadpole models", bool(models), ", ".join(models) if models else "none yet. If you have one (a .model.zip "
+                 "file, usually in the shared_models folder of the project folder), click 'Import a tracking model' on the "
+                 "Home page. If not, train one: Help, 'Train a tracking model'"))
     if models:
         named = models_named()
         missing = [n for n in named if n not in models]
         per = model_per_test(installed_only=False)
         detail = "; ".join(f"{TESTS.get(t, t)}: {n}" for t, n in per.items()) or "one model for every video"
         if missing:
-            detail = (f"not installed: {', '.join(missing)} (named in tracking/runs/{RECOMMENDED_FILE}; import "
-                      f"shared_models\\{missing[0]}.model.zip). Until then the default model is used instead. "
+            detail = (f"not installed: {', '.join(missing)}. Click 'Import a tracking model' on the Home page and "
+                      f"choose {missing[0]}.model.zip (usually in the shared_models folder). Until then the default model is used instead. "
                       + detail)
         rows.append(("The model chosen for each test is installed", not missing, detail))
     ff = shutil.which("ffmpeg")

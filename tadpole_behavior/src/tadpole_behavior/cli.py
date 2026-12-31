@@ -112,6 +112,9 @@ def cmd_batch(args):
                             layout=args.layout, video_dir=args.video_dir, metadata_csv=args.metadata,
                             make_plots=not args.no_plots, arena_from=args.arena_from,
                             only={t.strip() for t in args.only.split(",") if t.strip()} if args.only else None)
+    if len(summary) and summary.attrs.get("n_analysed") == 0:
+        print(f"Nothing analyzed: the earlier results in {args.output} stay as they are")
+        return
     ok = (summary["status"] == "ok").sum() if len(summary) else 0
     print(f"{ok}/{len(summary)} trials analyzed -> {Path(args.output) / 'summary.csv'}")
 
@@ -169,7 +172,7 @@ def cmd_join(args):
     out = Path(args.output) if args.output else None
     for r, n in zip(recs, names):
         when, note = filmed_at(r, n, Path(args.folder).name)
-        day = f"{when:%d %b %Y %H:%M}" if when else "?"
+        day = f"{when:%b %d, %Y %H:%M}" if when else "?"
         print(f"{r.key}: {len(r.parts)} pieces, {r.duration / 60:.1f} min, {r.size / 1e9:.1f} GB, filmed {day} "
               f"-> {n}.mp4" + (f"  ({note})" if note else ""))
     if args.sheet:
@@ -301,7 +304,7 @@ def cmd_db(args):
                     failed.append(r)
                     print(f"! Not added: {r} ({e})", file=sys.stderr)
         if failed:
-            sys.exit(f"{len(failed)} folder(s) could not be added; the others were.")
+            sys.exit(f"{len(failed)} folder{'s' * (len(failed) != 1)} could not be added; the others were.")
     elif args.action == "list":
         df, names = D.table(db, args.test)
         cols = [c for c in ["trial", "test", "roi_frac_time", "roi_n_visits", "roi_mean_visit_s"] + names if c in df]
@@ -351,7 +354,7 @@ def cmd_db(args):
         from . import refresh
 
         made, failed = refresh.remake_all(db, print)
-        print(f"{len(made)} report(s) made; not made: {'; '.join(failed) or 'none'}")
+        print(f"{len(made)} report{'s' * (len(made) != 1)} made; not made: {'; '.join(failed) or 'none'}")
         print("All reports:", D.reports_index(db))
     if args.action in ("social", "ivf", "drug", "age", "compare", "factors", "repeat", "profiles"):
         print("All reports:", D.reports_index(db))

@@ -205,13 +205,13 @@ def test_standing_comparisons_use_untreated_first_tests(tmp_path):
     page = database.standard_report("social", "LvD", db)
     text = page.read_text(encoding="utf-8")
     assert "single 4, sparse 4, dense 3" in text  # 4 repeat tests and 1 excluded trial left out
-    assert "4 repeat test(s)" in text and "Social groups: single vs sparse vs dense" in text
+    assert "4 repeat tests" in text and "Social groups: single vs sparse vs dense" in text
     per = pd.read_excel(next(page.parent.glob("*.xlsx")), sheet_name="All statistics per group")
     assert per.loc[per["Measure code"] == "roi_frac_time", "Group"].tolist() == ["single", "sparse", "dense"]
     page = database.standard_report("mating", "LvD", db)
     text = page.read_text(encoding="utf-8")
     assert "naturally mated 11, IVF 3" in text  # 4 + 4 + 3; PostCPA430 is after a drug
-    assert "1 trial(s) after a drug" in text
+    assert "1 trial after a drug" in text
     with pytest.raises(ValueError):
         database.standard_report("mating", "GvL", db)
 
@@ -241,6 +241,13 @@ def test_social_groups_from_the_scoring_workbook(tmp_path):
     database.add_results(_results(tmp_path / "r1", [f"LvDtad{t}_1-2-24" for t in (401, 403, 404)]), db, log=lambda *_: None)
     res = database.read_social_workbook(wb, db)
     assert res["trials"] == 2
+    # the wrong Excel file: it says so, and the groups and the remembered workbook stay as they are
+    other = tmp_path / "Shopping list.xlsx"
+    pd.DataFrame({"a": [1]}).to_excel(other, index=False)
+    with pytest.raises(ValueError, match="Nothing was changed"):
+        database.read_social_workbook(other, db)
+    assert database.table(db)[0].set_index("trial").loc["LvDtad401_1-2-24", "social_group"] == "dense"
+    assert database.get_setting("social_workbook", db) == str(wb.resolve())
     database.add_results(_results(tmp_path / "r2", ["LvDtad402_1-3-24"]), db, log=lambda *_: None)
     t = database.table(db)[0].set_index("trial")["social_group"]
     assert t["LvDtad401_1-2-24"] == "dense" and t["LvDtad403_1-2-24"] == "single" and t["LvDtad402_1-3-24"] == "dense"

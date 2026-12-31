@@ -119,12 +119,21 @@ class CleaningParams:
     # there, or slip into the dark and come back? true = the video is looked at: the light empty = time in the dark, the
     # tadpole's dark shape in it = time in the light (light_gaps.py). Before, such a stretch counted
     # as light whenever one end lay away from the border, also where the video shows an empty light. Not decided where the video cuts
-    # off a part of the light. Needs the video; without it nothing changes. false = the earlier behavior.
+    # off a part of the light. The other way round, too: lost and found again at the wall within 5 s and
+    # counted as a trip into the dark, but the video shows the tadpole's body in the light all along: light, one bout.
+    # Needs the video; without it nothing changes. false = the earlier behavior.
     check_light_gaps_in_video: bool = True
-    # Did the camera's picture freeze (one still image to the end while the sound runs on)? true = one frame every 30 s
-    # is compared with the one before; where they are the same image, the trial ends at the moment the picture froze, as
-    # if the video ended there, and the database leaves it out of group comparisons (frozen.py). Needs the video; without it nothing changes. false = the earlier behavior.
+    # Did the camera's picture freeze (one still image while the sound runs on)? true = one picture per second is compared
+    # with the one before. Stuck to the end: the trial ends at the moment the picture froze, as if the video ended there,
+    # and the database leaves it out of group comparisons (frozen.py). Hung and came back (video_health.py): that time was not filmed, so it counts in no zone and in
+    # no movement measure; more than 20 s in all = left out of group comparisons, too. Needs the video; without it
+    # nothing changes. false = the earlier behavior.
     check_frozen_picture: bool = True
+    # The camera sank in its mount or the dish slid during the trial: true = where
+    # it moved by 1 mm or more and stayed there, the track and every picture taken from the video are moved back to where
+    # the dish outline was drawn, so the outline and the ROI border fit in every second (video_health.camera_path, added
+    # Dec 30, 2024). Needs the video; without it nothing changes. false = the earlier behavior.
+    follow_camera: bool = True
     # Where the analysis had left such a rest out of the PI (a lost stretch with no zone), it gets the zone of the spot
     # where the tadpole lies (the zone of the sighting the rest was found from), as positions found by a person do.
     # Rests in the hidden zone never count (the dark of light/dark: a spot on the border can't be placed), and a rest
@@ -388,8 +397,10 @@ class AnalysisParams:
     # filmed at the start of the video) instead of from the first video frame.
     align_to_scene_start: bool = False
     # Check without the model whether something large changed in the picture during the analysed part (hands, the
-    # whiteboard, the dish moved, the lights: scene_check.py); stretches are listed in times_to_check.xlsx. About
-    # 1 min per trial the first time (kept per trial). false = no check.
+    # whiteboard, the lights: scene_check.py), and whether the dish or the camera moved, the light or
+    # the color under the dish changed, and whether a tadpole-like shape lies under the track in every second
+    # (video_health.py). What is found is listed in times_to_check.xlsx; no number changes. One picture per second is
+    # read, 5-20 s per trial. false = no check.
     scene_check: bool = True
     nodes: NodeRoles = field(default_factory=NodeRoles)
     cleaning: CleaningParams = field(default_factory=CleaningParams)

@@ -122,6 +122,31 @@ def test_only_the_streams_own_header_may_be_added_to_a_keyframe():
     assert J._inserted_header(small, small, "h264") is None
 
 
+def test_the_end_mark_of_a_hero9_recording_is_no_difference(tmp_path, monkeypatch):
+    """Dec 30, 2024 (a HERO9): the last frame's unit ends with 00 00 00 01 0a 00 00 00 01 0b (end of
+    sequence, end of stream); ffmpeg gives each mark its own length. TADPro called the join wrong and deleted it."""
+    unit = lambda body: len(body).to_bytes(4, "big") + body  # noqa: E731
+    start, picture, code = unit(b"\x09\x10"), b"\x41" + bytes(range(1, 200)), b"\0\0\0\1"
+    camera = start + unit(picture + code + b"\x0a" + code + b"\x0b")
+    joined = start + unit(picture) + unit(b"\x0a") + unit(b"\x0b")
+    assert camera != joined and len(camera) == len(joined)
+    assert J._byte_stream(camera) == J._byte_stream(joined)
+    assert J._byte_stream(camera[:-1]) is None and J._byte_stream(b"") is None  # cut off; nothing
+
+    def check(last):
+        a, b = tmp_path / "GH010042.MP4", tmp_path / "tad.mp4"
+        a.write_bytes(camera)
+        b.write_bytes(last)
+        packets = {f: {"video": [(f.stat().st_size, False, str(f.read_bytes()), 0)], "audio": [], "codec": "h264"} for f in (a, b)}
+        monkeypatch.setattr(J, "_packets", lambda p, *k, **kw: packets[p])
+        return J.check_join(J.Recording("GH0042", [a]), b)
+
+    assert check(joined)["ok"] and check(joined)["recut"] == 1
+    for wrong in (joined.replace(b"\x63\x64", b"\x63\x65"),  # one byte of the picture changed
+                  start + unit(picture) + unit(b"\x0a"), start + unit(picture)):  # a mark lost
+        assert wrong != joined and not check(wrong)["ok"]
+
+
 # ---------------------------------------------------------------- joined already?
 @needs_ffmpeg
 def test_a_recording_joined_before_is_found_by_its_content(tmp_path, small, monkeypatch):

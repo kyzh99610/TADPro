@@ -1,8 +1,18 @@
-"""The tests never search this computer's drives for videos, and never write to the project's memory of them or to the
-app's settings."""
+"""The tests never search this computer's drives for videos, and never touch the project's memory of them, the app's
+settings or the results database."""
 import pytest
 
-from tadpole_behavior import app_core, videofind
+from tadpole_behavior import app_core, database, videofind
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_real_database(tmp_path_factory):
+    """Without a folder given, the database is an empty one of the tests' own (the whole run: some trials are analyzed
+    once for a file of tests)."""
+    folder = tmp_path_factory.mktemp("database")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(database, "default_dir", lambda: folder)
+        yield
 
 
 @pytest.fixture(autouse=True)

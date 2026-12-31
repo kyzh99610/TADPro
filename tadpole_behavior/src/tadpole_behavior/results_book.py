@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from . import tablekit
 from . import xlsx_style
+from .video_health import COLOR_CHANGE, LIGHT_CHANGE, SHIFT_MM
 
 # (column in summary.csv, heading, what it means). "{roi}" = the ROI's colour (light / green).
 KEY = [
@@ -57,7 +58,7 @@ KEY = [
      "the ROI quadrant. Slower than in the other quadrants = it slows down in the ROI, as in the green "
      "preference (Hunt et al. 2020)."),
     ("how_ctrl_swim_speed_mm_s", "Swimming speed elsewhere (mm/s)", "Swimming speed in the other three quadrants "
-     "(same size and shape as the ROI quadrant). Green/light: the light."),
+     "(same size and shape as the ROI quadrant). In the green/light test these are the light quadrants."),
     ("how_ctrl_minus_roi_swim_speed_mm_s", "Speed elsewhere minus in ROI (mm/s)", "Swimming speed in the other three "
      "quadrants minus in the ROI quadrant, in the same test: + = faster outside the ROI."),
     ("how_exit_swim_speed_after_mm_s", "Swimming speed after leaving ROI (mm/s)", "Swimming speed in the first 10 s "
@@ -66,9 +67,10 @@ KEY = [
      "one border, out by the other)."),
     ("how_ctrl_pass_through_s", "Time to swim through others (s)", "The same for the other three quadrants."),
     ("total_distance_mm", "Distance swum (mm)", "Total path length. Light vs dark: only where the tadpole can be "
-     "seen (in the light)."),
-    ("mean_speed_mm_s", "Average speed (mm/s)", "Light vs dark: in the light only."),
-    ("frac_time_edge", "Time near the wall (share)", "Share of time in the outer ring of the dish (the ring and the "
+     "seen (in the light, unless the video shows it in the dark too)."),
+    ("mean_speed_mm_s", "Average speed (mm/s)", "Average over all the time the tadpole was seen, sitting still "
+     "included. Light vs dark: in the light only, unless the video shows it in the dark too."),
+    ("frac_time_edge", "Time near the wall (share)", "Share of the time it was seen that it spent in the outer ring of the dish (the ring and the "
      "middle have equal areas, so 0.5 = no preference). High = wall-hugging (thigmotaxis)."),
     ("seconds_to_check", "Unsure (s)", "Seconds where the computer had to guess (tadpole lost, lying across the ROI "
      "edge, ...). Each stretch is listed with its video time in times_to_check.xlsx, where you can correct it."),
@@ -77,7 +79,7 @@ KEY = [
 ]
 
 CHECK_HEADING = "Check?"
-CHECK_HELP = ("Empty = nothing unusual. Otherwise: what to look at. Open the trial's report (overview page, "
+CHECK_HELP = ("Empty or 'OK' = nothing unusual. Otherwise: what to look at. Open the trial's report (overview page, "
               "trial name) to see the pictures.")
 
 
@@ -95,9 +97,10 @@ def trial_checks(row: pd.Series, max_unassigned: float = 0.1) -> str:
     status = str(row.get("status", "ok"))
     # the run was stopped before this trial (pipeline.analyze_batch); runs in earlier versions spelled it "analysed"
     if status.startswith(("not analyzed", "not analysed")):
-        return "Not analyzed: the run was stopped before this trial. Analyze the folder again to include it."
+        return ("Not analyzed: the run was stopped before this trial." if "stopped" in status else
+                "Not analyzed: it was not among the trials chosen.") + " Analyze the folder again to include it."
     if status != "ok":
-        return "Analysis FAILED: " + status.replace("error: ", "") + " (details in <trial>.error.txt)"
+        return "Analysis FAILED: " + status.replace("error: ", "") + f" (the details are in {row.get('trial')}.error.txt in the results folder)"
     if not isinstance(row.get("roi_zone"), str) or not row.get("roi_zone"):
         out.append("No stimulus zone found - check the dish picture in the report")
     if isinstance(row.get("qc_layout_problem"), str) and row.get("qc_layout_problem"):
@@ -118,7 +121,7 @@ def trial_checks(row: pd.Series, max_unassigned: float = 0.1) -> str:
     if np.isfinite(vis) and vis < 60:
         out.append(("Never seen in the light" if vis < 1 else f"Seen for only {vis:.0f} s")
                    + ": the rest counts as time in the dark, where it cannot be seen. Look at the light quarter in the "
-                     "video, in case the tadpole was missed there; movement numbers are unreliable")
+                     "video, in case the tadpole was missed there. Movement numbers are unreliable")
     fl = _num(row.get("qc_flicker_spot_frac"))
     if fl > 0 and str(row.get("qc_flicker_spot_dropped", "")).lower() != "true":
         out.append(f"Possible look-alike: {fl:.0%} of detections flicker at one fixed spot (a mark on the dish?) "
@@ -131,6 +134,27 @@ def trial_checks(row: pd.Series, max_unassigned: float = 0.1) -> str:
         out.append(f"Tadpole lost in the visible area for {fail:.0f} s")
     if str(row.get("qc_long_immobility", "")).lower() == "true":
         out.append("Did not move for 10 min or more")
+    # video_health.py: the recording and the track against one picture per second of the video
+    hung = _num(row.get("qc_not_filmed_s"))
+    if hung > 0:
+        from .frozen import MAX_LOST_S
+
+        out.append(f"The camera hung for {hung:.0f} s in all: not filmed, counted in no zone"
+                   + (". Left out of group comparisons" if hung > MAX_LOST_S else ""))
+    moved = _num(row.get("qc_dish_moved_mm"))
+    if moved > SHIFT_MM and str(row.get("qc_camera_followed", "")).lower() != "true":
+        out.append(f"THE DISH OR THE CAMERA MOVED by {moved:.1f} mm during the trial: the ROI border fits only a part of it")
+    if _num(row.get("qc_light_changed")) > LIGHT_CHANGE or _num(row.get("qc_color_changed")) > COLOR_CHANGE:
+        out.append("THE LIGHT OR THE COLOR UNDER THE DISH CHANGED during the trial - look at the video")
+    wrong = _num(row.get("qc_not_on_tadpole_s"))
+    if wrong >= 5:
+        out.append(f"For {wrong:.0f} s the track lies where the video shows no tadpole-like shape")
+    two = _num(row.get("qc_two_shapes_s"))
+    if two >= 10:
+        out.append(f"For {two:.0f} s a second tadpole-like shape was in the dish (a bubble?) - check which one was tracked")
+    missed = _num(row.get("qc_seen_elsewhere_s"))
+    if missed >= 10:
+        out.append(f"For {missed:.0f} s the video shows a tadpole-like shape in a different zone than the one counted")
     # scene_check.py: nothing is corrected for these, so a person has to look
     if _num(row.get("qc_scene_changes")) > 0:
         out.append(f"A large part of the picture changed for {_num(row.get('qc_scene_changed_s')):.0f} s (hands, the "
@@ -202,7 +226,7 @@ def write_workbook(summary: pd.DataFrame, path: str | Path, bins: pd.DataFrame |
     key, helptext = key_table(summary, info_cols)
     readme = [
         ("RESULTS OF THE TADPOLE ANALYSIS", ""),
-        ("Made", datetime.now().strftime("%Y-%m-%d %H:%M")),
+        ("Made", f"{datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}"),
         ("Trials", f"{len(summary)} ({int((summary.get('status', pd.Series(dtype=str)) == 'ok').sum())} analyzed)"),
         ("Part of each video analyzed", _window_text(summary)),
         ("", ""),
@@ -354,9 +378,9 @@ white-space:nowrap}}tr.warn td{{background:#FFF2CC}}td.chk{{white-space:normal;m
 .note{{background:#F3F6FA;padding:10px 14px;border-left:4px solid #5B9BD5;margin:12px 0;max-width:1000px}}
 dt{{font-weight:600;margin-top:8px}}dd{{margin-left:16px;max-width:900px}}</style></head><body>
 <h1>{html.escape(title)}</h1><p style='color:#555'>{sub}</p>
-<p>{len(summary)} trials, {n_ok} analyzed{f", <b>{n_check} to check</b> (yellow)" if n_check else ""}.
-{html.escape(_window_text(summary))}. Made {datetime.now():%Y-%m-%d %H:%M}.</p>
-<div class='note'>Click a trial name to open its full report (pictures of the path, time line and every
+<p>{len(summary)} trial{"s" if len(summary) != 1 else ""}, {n_ok} analyzed{f", <b>{n_check} to check</b> (yellow)" if n_check else ""}.
+{html.escape(_window_text(summary))}. Made {datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}.</p>
+<div class='note'>Click a trial name to open its full report (pictures of the path, the timeline and every
 measure). Rest the mouse on a column heading to see what it means; the meanings are also listed below
 the table. The same table is in <b>results.xlsx</b> (sheet "Key results"), for Excel.</div>
 <table><tr>{heads}</tr>{''.join(rows)}</table>

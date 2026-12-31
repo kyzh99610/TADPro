@@ -1,5 +1,4 @@
 """Body size and shape (morphology.py): lens bend, mm sizes, odd body shape, size checks."""
-import copy
 
 import numpy as np
 import pandas as pd

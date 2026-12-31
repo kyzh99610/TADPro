@@ -1,4 +1,4 @@
-# Tadpole behaviour analysis settings.
+# Tadpole behavior analysis settings.
 # Thresholds are in body lengths (BL) and seconds, so they transfer across zoom levels
 # and developmental stages. Copy this file, edit, and pass it with --config.
 
@@ -7,9 +7,12 @@ arena_diameter_mm: null    # inner diameter of the dish in mm -> enables mm outp
 view: dorsal               # camera above the dish = dorsal; below = ventral
 time_bin_s: 60.0           # bin width for time-course outputs
 time_bin_merge_short_last: true  # a last bin shorter than half a bin joins the one before (false = own bin, in earlier versions)
-measure_edge_fixes: true   # window-edge, unseen-frame, dish-centre and lap fixes of 2024-11-19 (false = as before)
-start_s: 0.0               # analyse from this time (e.g. skip an acclimation period)...
+measure_edge_fixes: true   # window-edge, unseen-frame, dish-center and lap fixes of Nov 19, 2024 (false = as before)
+start_s: 0.0               # analyze from this time (e.g. skip an acclimation period)...
 end_s: null                # ...until this time (null = end of video)
+arena_check: true          # check the dish and the ROI found in each video, and use the better fit if one is clearly off
+scene_check: true          # look at the video once a second: hand or whiteboard in view, dish or camera moved, light changed,
+                           # track on something else, tadpole in view that the model missed (listed in times_to_check)
 align_to_scene_start: false  # true: start_s/end_s count from when the dish appears (skips a slate)
 
 nodes:                     # skeleton node names -> body landmarks (lists are averaged)
@@ -35,6 +38,7 @@ cleaning:
   max_speed_bl_s: 30.0     # fastest believable swim: no gap filling across bigger jumps, faster "speeds" blanked
   max_gap_s: 0.35          # linearly fill tracking gaps up to this long
   smooth_window_s: 0.2     # Savitzky-Golay smoothing window (0 = off)
+  tail_smooth_window_s: 0.08  # the same for the tail's bending: shorter, or the tail beat is smoothed away
   max_jump_bl: 1.5         # single-frame jumps larger than this are treated as errors
   fix_eye_swaps: true
   body_length_percentile: 90.0  # high percentile: head-down hovering foreshortens the body
@@ -42,7 +46,21 @@ cleaning:
   excursion_points: visible     # look-alike excursion check follows the median of the visible points (old: body = gut point only)
   frame_rules_in_seconds: true  # frame-count rules (kept confident stretch gaps, flicker run length) timed in seconds, as at 59.94 fps (old: false)
   position_fallback: offset     # head_body_mid with head or gut missing: shift the seen point by half the nearest head->gut vector (old: jump)
-  jump_neighbours_within_gap: true  # isolated-jump removal only when the neighbouring sightings are within max_gap_s (old: false)
+  jump_neighbours_within_gap: true  # isolated-jump removal only when the neighboring sightings are within max_gap_s (old: false)
+  check_frozen_picture: true    # find where the camera wrote one still image over and over: that time was not filmed
+  follow_camera: true           # a camera that sinks or is pushed (1 mm or more, for good): the track is moved back with it
+  # look-alikes (marks on the dish, bubbles, reflections), checked in the video itself; false = not checked
+  check_spots_in_video: true    # spots the track held on to: is the dark shape still there when the tadpole is elsewhere?
+  check_islands_in_video: true  # short detections out of nowhere that do not move
+  drop_small_lookalikes: true   # detections far smaller than this tadpole (bubbles)
+  drop_jump_bursts: true        # short bursts the track jumped to and back from
+  second_inside_dish: true      # model's first choice outside the dish, second inside it: the second is used
+  # times without a detection, looked up in the video; false = left as they are
+  check_rest_in_video: true     # resting where the model does not see it: is the tadpole still in the same place?
+  rest_gives_zone: true         # ...and that time gets the zone it rests in
+  check_light_gaps_in_video: true  # light/dark: was it in the light quarter (missed) or had it gone into the dark?
+  fill_from_video: true         # green/light: unseen stretches up to fill_max_s, followed in the video
+  fill_max_s: 10.0
   window_by_timestamps: true    # find start_s / end_s from the video's frame timestamps when known (old: false = frame / fps)
 
 swim_episodes:             # stretches of continuous swimming between stops (speed hysteresis);
@@ -95,9 +113,10 @@ zones:
   near_border_bl: 1.0      # stalls within 1 BL of the ROI border count as "at the border"
   hidden_zone: null        # e.g. dark: zone where the tadpole is invisible (light/dark without IR); null on a light-ROI/dark dish = dark (with a note); none = no hidden zone (tadpole seen everywhere)
   hidden_border_bl: 2.0    # gaps last/next seen this close to the ROI border = time in the hidden zone
-  hidden_zone_auto: true   # tadpole clearly seen over the hidden zone (e.g. infrared light) -> analyse it as a normal zone
+  hidden_zone_auto: true   # tadpole clearly seen over the hidden zone (e.g. infrared light) -> analyze it as a normal zone
   entry_window_s: 1.0      # entry / exit speed measured over the first / last second of ROI visits
   max_unassigned_frac: 0.1 # warn "ROI time uncertain" when more of the window than this has no zone
+  cut_edge_bl: 1.0         # light quarter cut off by the edge of the video: lost this close to the cut = it crossed into the dark there (0 = off)
   bridge_gap_s: 3.0        # tracking gaps up to this long with the same zone on both sides get that zone
   bridge_roi_gap_s: 30.0   # gaps up to this long with the ROI on both sides get the ROI (lost inside it; 0 = off, in earlier versions)
   bridge_outside_gap_s: 30.0  # the same for gaps with one zone outside the ROI on both sides, e.g. the light in green/light (0 = off, in earlier versions)

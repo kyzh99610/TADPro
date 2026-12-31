@@ -9,7 +9,7 @@ from tadpole_behavior.arena import auto_zones, detect_arena
 from tadpole_behavior.config import AnalysisParams
 from tadpole_behavior.io import PoseData
 from tadpole_behavior.pipeline import analyze_pose
-from tadpole_behavior.preference import analyze_preference, quarter_geometry
+from tadpole_behavior.preference import quarter_geometry
 from tadpole_behavior.synthetic import roi_mask, simulate
 
 

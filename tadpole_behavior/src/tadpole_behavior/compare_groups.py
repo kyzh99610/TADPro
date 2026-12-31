@@ -285,8 +285,11 @@ def load_summary(src: str | Path, sheet: str | Path | None = None) -> tuple[pd.D
             meta, on="trial", how="left")
     if "include" in df:
         df = df[~df["include"].astype(str).str.strip().str.lower().isin(["no", "n", "0", "false", "exclude"])]
-    if "qc_picture_froze_s" in df:  # the camera's picture froze: most of the test was not filmed (frozen.py)
-        df = df[~(pd.to_numeric(df["qc_picture_froze_s"], errors="coerce") >= 0)]
+    if "qc_picture_froze_s" in df:  # the camera's picture froze: part of the test was not filmed (frozen.py)
+        from .frozen import left_out
+
+        none = pd.Series(np.nan, index=df.index)
+        df = df[[not left_out(a, b) for a, b in zip(df["qc_picture_froze_s"], df.get("qc_not_filmed_s", none))]]
     return blank_unreliable(df), path.parent
 
 
@@ -341,9 +344,9 @@ def compare(summary: pd.DataFrame, group: str, pair: str | None = None,
             any(m[0] in SIZE_MEASURES for m in measures):
         notes.append("Body length and the distance between the eyes are measured on the video (tracked points: eyes "
                      "to gut to the end of the dark tail; eye center to eye center with the head level), with the "
-                     "GoPro Wide lens bend taken out, so sessions filmed in different camera modes compare. 'Body "
+                     "GoPro Wide lens bend taken out, so sessions filmed in different camera modes can be compared. 'Body "
                      "length to the tail fin tip' follows the tadpole's outline on enhanced close-ups of the video to "
-                     "the end of the clear fin (about 25 % longer). Tadpoles grow with age: check the groups' ages "
+                     "the end of the clear fin (about 25% longer). Tadpoles grow with age: check the groups' ages "
                      "(dpf) before reading a size difference as a group difference. Sizes in mm also change a little "
                      "with how the tadpole was seen, body and eyes alike, as if it were nearer the camera. The proportions (body length in eye distances) cancel that: compare them when the groups "
                      "differ in PI or test.")
@@ -354,15 +357,16 @@ def compare(summary: pd.DataFrame, group: str, pair: str | None = None,
         raise ValueError(f"Column '{group}' has fewer than 2 groups ({', '.join(groups) or 'none'}).")
     paired = bool(pair) and len(groups) == 2 and pair in df
     if pair and not paired:
-        notes.append(f"'{pair}' was ignored: paired tests need exactly 2 groups.")
+        notes.append(f"Not compared as pairs by '{pair}': " + ("paired tests need exactly 2 groups." if pair in df
+                     else "the results have no such column."))
     if paired:
         notes.append("Every mean is over the tadpoles that have the value both times, the ones the test compares (their "
-                     "number stands below it when that is not all of them): a tadpole that is never seen in the light "
+                     "number stands next to it when that is not all of them): a tadpole that is never seen in the light "
                      "one time has no speed then, so its speed of the other time is left out too.")
     elif "recorded" in df:
         days = df.groupby(group)["recorded"].nunique()
         notes.append("Recording days: " + ", ".join(f"{k} {int(days.get(k, 0))}" for k in groups) + ". Tadpoles filmed "
-                     "on the same day resemble each other, which the tests do not know: a group from few days is less "
+                     "on the same day resemble each other, which the tests do not know: a group filmed on only a few days is less "
                      "certain than its p says.")
     rows, per_group = [], []
     for col, name, unit, higher in measures:
@@ -603,6 +607,10 @@ def _plot(summary: pd.DataFrame, res: pd.DataFrame, group: str, path: Path, pair
             ax.set_ylabel("share (0 to 1)", fontsize=8.5)
         elif c in ("circling_index", "turn_laterality_index"):
             ax.set_ylabel("−1 to +1 (0 = no bias)", fontsize=8.5)
+        elif c.endswith("eye_ratio"):
+            ax.set_ylabel("eye distances", fontsize=8.5)
+        elif c == "swim_starts_per_min":
+            ax.set_ylabel("per minute", fontsize=8.5)
         elif u:
             ax.set_ylabel(words.get(u, u), fontsize=8.5)
         else:
@@ -750,8 +758,8 @@ def in_short(summary, group, groups, res, per_group, classes, cvt, icc, pair, te
                          else f"avoids {roi} (less than chance, {fmt_p(p)})")
             else:
                 where = f"no clear preference (not different from chance, {fmt_p(p)})"
-            sub.append(f"<li><b>{e(k)}</b>: PI {m:.2f} ± {se:.2f} (n = {n}): {e(where)}</li>")
-        items.append("Preference index (PI; 0.25 = no preference, as by chance):<ul>" + "".join(sub) + "</ul>")
+            sub.append(f"<li><b>{e(k)}</b>: PI {_fmt_ms(m, se)} (n = {n}): {e(where)}</li>")
+        items.append("Preference index (PI, mean ± SEM; 0.25 = no preference, as by chance):<ul>" + "".join(sub) + "</ul>")
     between = f"between {groups[0]} and {groups[1]}" if len(groups) == 2 else "between the groups"
     if len(res):
         r = res.set_index("column")
@@ -775,8 +783,10 @@ def in_short(summary, group, groups, res, per_group, classes, cvt, icc, pair, te
             elif v == "too few to tell":
                 n = (f"{int(x['n_pairs'])} pairs" if pd.notna(x["n_pairs"]) else
                      " and ".join(str(int(pg.loc[("roi_frac_time", k), "n"])) for k in groups) + " tadpoles")
-                items.append(f"Whether the PI differs {e(between)} cannot be told from {n}: even if every tadpole "
-                             f"changed the same way, this test could not show it ({e(fmt_p(x['p']))}).")
+                items.append(f"Whether the PI differs {e(between)} cannot be told from {n}: even if "
+                             + ("every tadpole changed the same way" if pd.notna(x["n_pairs"]) else
+                                "the groups did not overlap at all")
+                             + f", this test could not show it ({e(fmt_p(x['p']))}).")
         others = r.drop(index=[c for c in ("roi_frac_time",) if c in r.index])
         clear, maybe, by_pi, told = [], [], [], 0
         for col, x in others.iterrows():
@@ -796,7 +806,7 @@ def in_short(summary, group, groups, res, per_group, classes, cvt, icc, pair, te
             items.append(f"No other behavior differs clearly {e(between)}" + (", apart from what goes with the PI"
                          if by_pi else "") + f" (of {told} compared).")
         if len(others) > told:
-            items.append(f"{len(others) - told} of {len(others)} behaviors have too few tadpoles to tell.")
+            items.append(f"{len(others) - told} of {len(others)} behaviors {'has' if len(others) - told == 1 else 'have'} too few tadpoles to tell.")
         if by_pi:
             items.append("These differ too, but no more than the difference in PI explains (swimming is seen only in "
                          "the light): "
@@ -814,7 +824,7 @@ def in_short(summary, group, groups, res, per_group, classes, cvt, icc, pair, te
                 continue
             parts = [f"{int(ct.at[k, c])} {c}{'s' if int(ct.at[k, c]) != 1 and c != 'indifferent' else ''}"
                      for c in reversed(CLASSES) if int(ct.at[k, c])]
-            sub.append(f"<li><b>{e(k)}</b> ({int(ct.at[k, 'n'])} tadpoles): {e(', '.join(parts))}</li>")
+            sub.append(f"<li><b>{e(k)}</b> ({int(ct.at[k, 'n'])} tadpole{'s' if int(ct.at[k, 'n']) != 1 else ''}): {e(', '.join(parts))}</li>")
         if sub:
             items.append("Preference classes (fixed limits, see the table below):<ul>" + "".join(sub) + "</ul>")
     if cvt is not None and len(cvt):
@@ -849,7 +859,7 @@ def in_short(summary, group, groups, res, per_group, classes, cvt, icc, pair, te
 
 
 def _readme_rows(title, counts, notes, sheet_help) -> list[tuple[str, str]]:
-    rows = [(title, ""), ("Made", datetime.now().strftime("%d %b %Y %H:%M")),
+    rows = [(title, ""), ("Made", f"{datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}"),
             ("Groups (tadpoles)", ", ".join(f"{k} ({v})" for k, v in counts.items())), ("", "")]
     rows += [("Who is included" if i == 0 else "", n) for i, n in enumerate(notes)]
     rows += [("", ""), ("THE SHEETS IN THIS FILE", "")] + sheet_help + [("", ""), ("HOW TO READ IT", ""),
@@ -861,7 +871,7 @@ def _readme_rows(title, counts, notes, sheet_help) -> list[tuple[str, str]]:
              ("With the PI taken into account", "Light/dark only: the swimming is seen only in the light, so it goes "
                                                 "with the PI. This p (Quade's rank analysis of covariance) asks "
                                                 "whether the groups differ by more than their PIs explain."),
-             ("p", "The chance of a difference this big if the groups were really the same. Below 0.05 is the "
+             ("p", "The chance of a difference at least this big if the groups were really the same. Below 0.05 is the "
                    "usual sign of a real difference."),
              ("q (corrected)", "The p-value corrected because many behaviors are compared at once (Benjamini-"
                                "Hochberg false discovery rate)."),
@@ -940,7 +950,8 @@ def write_comparison(src: str | Path, group: str, pair: str | None = None, sheet
     present = [m for m in measures_of(summary) if m[0] in summary]
     tad_tables = per_tadpole_tables(summary, group, present, test)
     classes = class_counts(summary, group, test) if test and "roi_frac_time" in summary else pd.DataFrame()
-    paired_by = pair if pair and pair in summary else None
+    # as compare(): a paired test needs exactly two groups
+    paired_by = pair if pair and pair in summary and len(_group_counts(summary, group)) == 2 else None
     cvt = cv_table(summary, group, present, paired_by)
     icc = _repeatability(summary, group, pair) if pair and pair in summary else pd.DataFrame()
     pct = None
@@ -967,7 +978,7 @@ def write_comparison(src: str | Path, group: str, pair: str | None = None, sheet
 
     # ---- the main table: one row per behaviour, the groups side by side, 'Do they differ?'
     pg = per_group.set_index(["column", "group"]) if len(per_group) else per_group
-    three = len(groups) >= 3 and not pair
+    three = len(groups) >= 3
     main_rows, xl_rows = [], []
     for _, r in res.iterrows():
         col = r["column"]
@@ -1072,14 +1083,14 @@ def write_comparison(src: str | Path, group: str, pair: str | None = None, sheet
         icc_html = ("<h2>Does each tadpole keep its own behavior? (repeatability)</h2><p class='lead'>ICC: how well "
                     "a tadpole's value in one condition predicts its value in the other (0 = not at all, 1 = exactly "
                     "the same). Below 0.5 poor, 0.5–0.75 moderate, 0.75–0.9 good, above 0.9 excellent (Koo & Li "
-                    "2016). Two-way, absolute agreement, single measure, as the lab's ICC script (R irr::icc).</p>"
+                    "2016). Two-way, absolute agreement, single measure, as R's irr::icc.</p>"
                     + _html_table(show))
         icc_xl = icc.drop(columns=["column"]).rename(columns={
             "measure": "Behavior", "tadpoles": "Tadpoles", "ICC(2,1)": "ICC", "low 95": "95% low",
             "high 95": "95% high", "reading (Koo & Li)": "Reading", "conditions": "Conditions compared"})
     extra_html = "".join(f"<h2>{e(str(name))}</h2>" + (f"<p class='lead'>{e(desc)}</p>" if desc else "")
                          + _html_table(t) for name, (t, desc) in extra_sheets.items())
-    each = individuality_html(summary, group, present, test, paired=bool(pair), reference=reference)
+    each = individuality_html(summary, group, present, test, paired=bool(paired_by), reference=reference)
 
     # ---- Excel: Read me, Summary, one sheet per group, the rest; the full statistics last
     # the group sheets in the groups' order, without behaviours that no tadpole of this report has
@@ -1179,7 +1190,7 @@ td.yes{{background:#DFF0D8}}td.maybe{{background:#FFF3CD}}td.no{{color:#555}}det
 summary{{cursor:pointer;font-weight:600;color:#1F4E79}}</style></head><body>
 <h1>{e(title)}</h1>
 <p class='sub'>{int(counts.sum())} trials: {e(', '.join(f'{k} ({v})' for k, v in counts.items()))}.
-{'The same tadpoles in both groups (paired).' if pair else ''} Made {datetime.now():%d %b %Y %H:%M}.
+{'The same tadpoles in both groups (paired).' if paired_by and len(groups) == 2 else ''} Made {datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}.
 Numbers for graphs: {e(stem)}.xlsx (one sheet per group, one row per tadpole).</p>
 <div class='short'><h2>In short</h2><ul>{short}</ul></div>
 <h2>Who is included</h2><ul>{who}</ul>

@@ -197,7 +197,7 @@ def test_trial_sheet_matching_include_and_own_columns(tmp_path, monkeypatch):
     assert s["sheet_status"].tolist() == ["fresh", "old"] and s["sheet_trial"].tolist() == ["t1", "t3"]
     assert s["group"].tolist() == ["A", "A"]  # every sheet column is kept
     assert seen["tad1"]["group"] == "A" and "status" not in seen["tad1"]
-    assert any("2 row(s) of the trial sheet match no trial here: tad9, tad310" in m for m in logs)
+    assert any("2 rows of the trial sheet match no trial here: tad9, tad310" in m for m in logs)
     assert any("skip   Tad2" in m for m in logs)
 
 
@@ -341,6 +341,30 @@ def test_only_some_trials_the_rest_keep_their_results_in_order(tmp_path, monkeyp
     assert s["status"].tolist() == ["ok"] + ["not analyzed (not in the trials asked for)"] * 2
 
 
+def test_no_tracking_files_never_empty_the_earlier_results(tmp_path, monkeypatch):
+    """Dec 30, 2024: measuring a folder whose tracking files lie elsewhere wrote an empty table over the good one."""
+    preds, out = _trials_folder(tmp_path, ["t1", "t2", "t3"]), tmp_path / "out"
+    monkeypatch.setattr(pipeline, "analyze_trial", lambda parts, name=None, **kw: _fake_result(name, 0.3))
+    pipeline.analyze_batch([str(preds)], out, log=lambda *_: None)
+    files = {f: f.read_bytes() for f in out.iterdir() if f.is_file()}
+    logs = []
+    for only in (None, {"t2"}):
+        s = pipeline.analyze_batch([str(tmp_path / "elsewhere")], out, only=only, log=logs.append)
+        assert s["trial"].tolist() == ["t1", "t2", "t3"] and s.attrs["n_analysed"] == 0
+        assert {f: f.read_bytes() for f in out.iterdir() if f.is_file()} == files
+    assert any("Nothing was changed" in m for m in logs)
+    from tadpole_behavior.app_core import result_note
+
+    assert result_note([(out, s)])[0].startswith("Nothing was measured: no tracking files were found.")
+    # one tracking file is gone: its row stays when only others are measured, and is named when all are
+    next(preds.glob("t3*")).unlink()
+    s = pipeline.analyze_batch([str(preds)], out, only={"t1"}, log=lambda *_: None)
+    assert s["trial"].tolist() == ["t1", "t2", "t3"] and s.set_index("trial").at["t3", "roi_frac_time"] == 0.3
+    logs.clear()
+    s = pipeline.analyze_batch([str(preds)], out, log=logs.append)
+    assert s["trial"].tolist() == ["t1", "t2"] and any("t3" in m and "WARNING" in m for m in logs)
+
+
 # ----------------------------------------------------------------------------- 8. clean-up and caches
 def test_old_error_report_is_removed_and_stale_report_deleted(tmp_path, monkeypatch):
     preds = _trials_folder(tmp_path, ["t1"])
@@ -376,7 +400,7 @@ def test_images_on_non_ascii_paths(tmp_path):
 
 
 def test_background_cache_belongs_to_its_video(tmp_path, monkeypatch):
-    from tadpole_behavior.arena import ArenaLayout, auto_zones, detect_arena
+    from tadpole_behavior.arena import auto_zones, detect_arena
     from tadpole_behavior.config import AnalysisParams
     from tadpole_behavior.synthetic import simulate
 

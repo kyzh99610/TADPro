@@ -479,7 +479,7 @@ def results_index(destination: str | Path) -> Path:
         xl = quote((run / "results.xlsx").relative_to(dest).as_posix())
         rows.append(f"<tr><td><a href='{_h.escape(link)}'>{_h.escape(run.name)}</a></td>"
                     f"<td>{_h.escape(str(info.get('test_name') or info.get('test') or ''))}</td>"
-                    f"<td>{ok} of {n}</td><td>{made:%d %b %Y %H:%M}</td>"
+                    f"<td>{ok} of {n}</td><td>{made:%b} {made.day}, {made:%Y %H:%M}</td>"
                     f"<td><a href='{_h.escape(xl)}'>results.xlsx</a></td></tr>")
     page = ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Results</title><style>body{font-family:Segoe UI,"
             "Arial,sans-serif;margin:24px auto;max-width:1100px;padding:0 16px;color:#222;line-height:1.45}"
@@ -487,7 +487,7 @@ def results_index(destination: str | Path) -> Path:
             "text-align:left}th{background:#f2f2f2}a{color:#1F4E79;font-weight:600}</style></head><body>"
             "<h1>Results: start here</h1><p>Every analysis run in this folder, newest first. Click a run to open its "
             "results page; each trial's own page (with how that tadpole shows its preference) is linked from there. "
-            "All runs are also in the results database (TADPro, Results database tab).</p>"
+            "All runs are also in the results database (TADPro, Results database page).</p>"
             "<table><tr><th>Run</th><th>Test</th><th>Trials analyzed</th><th>Analyzed</th><th>Excel</th></tr>"
             + "".join(rows) + "</table></body></html>")
     p = dest / RESULTS_INDEX

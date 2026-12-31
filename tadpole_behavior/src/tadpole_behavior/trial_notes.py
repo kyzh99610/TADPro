@@ -33,7 +33,7 @@ if(T){if(N[T])h.parentNode.insertBefore(box('Note: ',N[T]),h.nextSibling);return
 var n=0;Array.prototype.forEach.call(document.querySelectorAll('td.t'),function(td){var t=N[td.textContent.trim()];
 if(!t)return;n++;var s=document.createElement('div');s.style.cssText='font-weight:400;color:#8A4A33;white-space:pre-wrap;max-width:420px;font-size:12px;margin-top:2px';
 s.textContent='Note: '+t;td.appendChild(s);});
-if(n)h.parentNode.insertBefore(box('Notes: ',n+' trial(s) have a note, shown under their names.'),h.nextSibling);})();"""
+if(n)h.parentNode.insertBefore(box('Notes: ',(n===1?'1 trial has a note, shown under its name.':n+' trials have a note, shown under their names.')),h.nextSibling);})();"""
 
 
 # ---------------------------------------------------------------------------- what a page needs

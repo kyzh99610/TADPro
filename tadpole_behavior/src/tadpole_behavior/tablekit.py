@@ -243,7 +243,7 @@ _JS = r"""
     var row = function (r) { return cols.map(function (i) { return r.cells[i] ? txt(r.cells[i]).replace(/\t/g, " ") : ""; }).join("\t"); };
     lines.push(row(I.head));
     Array.prototype.forEach.call(t.rows, function (r) { if (I.rows.indexOf(r) >= 0 && r.style.display !== "none") lines.push(row(r)); });
-    var s = lines.join("\n"), done = function () { toast("Copied " + (lines.length - 1) + " rows: paste them into Excel or Prism."); };
+    var s = lines.join("\n"), done = function () { toast("Copied " + (lines.length - 1) + (lines.length === 2 ? " row: paste it" : " rows: paste them") + " into Excel or Prism."); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done, function () { copyOld(s); done(); });
     else { copyOld(s); done(); }
   }

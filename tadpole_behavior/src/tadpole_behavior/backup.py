@@ -228,7 +228,8 @@ def _copy_database(src: str, dst: str) -> str:
 def _put(tmp: str, dst: str) -> None:
     try:
         os.replace(tmp, dst)
-    except PermissionError:  # an earlier copy marked read-only (git does that)
+    except (PermissionError, FileExistsError):  # an earlier copy marked read-only (git does that); some external
+        # drives answer "the file exists" to that (in earlier versions git's files were never renewed there)
         os.chmod(dst, stat.S_IWRITE)
         os.replace(tmp, dst)
 
@@ -309,7 +310,7 @@ def backup(dest: str | Path | None = None, root: str | Path | None = None, log=p
         raise FileNotFoundError(f"The backup drive {dest.anchor or dest} is not connected.")
     if _inside(dest, root) or _inside(dest / root.name, root) or _inside(root, dest / root.name):
         raise RuntimeError(f"The backup folder {dest} is the project folder's own place. Choose a folder on another "
-                           f"drive ({TARGET_FILE} in the project folder).")
+                           "drive with 'Change place…' on the Home page.")
     dest.mkdir(parents=True, exist_ok=True)
     with alone(dest / "backup.lock", "Another backup is running. It copies the same files, so this one is not needed."):
         return _backup(dest, root, log, report or (lambda **_: None), stop, wait)
@@ -365,7 +366,7 @@ def _backup(dest: Path, root: Path, log, report, stop, wait) -> Done:
     free = shutil.disk_usage(dest).free
     if need > free - 200e6:
         raise RuntimeError(f"The backup drive {dest.anchor} is full: {size(need)} to copy, {size(free)} free. Nothing was "
-                           "copied. Make room there, or name another drive in " + TARGET_FILE + ".")
+                           "copied. Make room there, or choose another drive with 'Change place…' on the Home page.")
 
     # 2. copy: first what people typed, then the results, the rest after them
     def first(t):

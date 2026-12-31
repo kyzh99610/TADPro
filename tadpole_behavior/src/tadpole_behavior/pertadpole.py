@@ -124,13 +124,13 @@ INFO_HELP = {
     "tadpole": "The tadpole's number (from the trial name or the trial sheet).",
     "trial": "The video's name: one video per tadpole and test.",
     "recorded": "The day the video was filmed.",
-    "age_at_test": "Days post fertilisation when tested (all tadpoles were tested at stage 48). From the database "
+    "age_at_test": "Days post fertilization when tested (all tadpoles were tested at stage 48). From the database "
                    "(dpf), else the trial sheet; blank = not recorded.",
     "social_group": "How the tadpole was raised: single, sparse or dense (a social-group study); blank = "
                     "not part of it.",
     "mating": "Naturally mated or IVF (the same for every tadpole of a table).",
     "ivf_batch": "The IVF batch as written in the database (where the eggs came from and when they were "
-                 "fertilised); blank = not recorded.",
+                 "fertilized); blank = not recorded.",
     "trial_no": "The test number written in the trial name (Trial 1, 2); blank = not written.",
     "drug": "pCPA or FLX = the tadpole was given that drug after this test (this test itself was untreated); "
             "blank = never given a drug.",
@@ -353,7 +353,7 @@ def build_social(test: str = "LvD", db_dir=None) -> dict:
     if not inside.any():
         raise D.NoData(f"No {test} trial in the results database has a social group.")
     if (~inside).any():
-        notes.append(f"{int((~inside).sum())} {test} tadpole(s) without a social group left out (not in the "
+        notes.append(f"{int((~inside).sum())} {test} tadpole{'s' if (~inside).sum() != 1 else ''} without a social group left out (not in the "
                      "social-group study, e.g. the IVF tadpoles and the 'Same Batch'); they are in the control "
                      "and IVF workbooks.")
     first = first[inside].assign(social_group=soc[inside])
@@ -465,7 +465,7 @@ def readme(group: str, parts: list[dict]) -> list[str]:
     who = {"control": "the control tadpoles", "ivf": "the IVF tadpoles"}[group]
     lines = [f"{tests}: {who}, one row per tadpole, every measure in its own column"
              + ("; each test on pages of its own." if len(parts) > 1 else "."),
-             f"Made {date.today():%d %b %Y} from the results database (TADPro).", "",
+             f"Made {date.today():%b} {date.today().day}, {date.today().year} from the results database (TADPro).", "",
              "Which tadpoles:"]
     if group == "control":
         lines.append("- naturally mated (IVF tadpoles left out: they are in '" + OTHER_BOOK["control"]

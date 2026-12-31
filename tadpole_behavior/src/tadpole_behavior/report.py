@@ -72,7 +72,7 @@ def _checks_html(checks, metrics: dict, limit: int = 25) -> list[str]:
         out.append("<p>None: the computer was sure about the whole analyzed part of the video.</p>")
     else:
         tot = float(checks["seconds"].sum())
-        out.append(f"<p>{n} stretch(es), {tot:.1f} s in all, where the computer had to guess. Find them in the "
+        out.append(f"<p>{n} stretch{'es' if n != 1 else ''}, {tot:.1f} s in all, where the computer had to guess. Find them in the "
                    "video by their video time. To correct one, type your decision in <b>times_to_check.xlsx</b> "
                    "(in the results folder) and analyze the folder again.</p><table class='main'>"
                    "<tr><td class='k'><b>Video time</b></td><td class='k'><b>Seconds</b></td>"
@@ -80,14 +80,14 @@ def _checks_html(checks, metrics: dict, limit: int = 25) -> list[str]:
                    "<td class='k'><b>Details</b></td></tr>")
         top = checks.sort_values("seconds", ascending=False).head(limit).sort_values("video_frame_from")
         for r in top.itertuples():
-            out.append(f"<tr><td>{html.escape(r.video_from)} - {html.escape(r.video_to)}</td><td>{r.seconds:.1f}</td>"
+            out.append(f"<tr><td>{html.escape(r.video_from)} - {html.escape(r.video_to)}</td><td>{r.seconds:.{1 if r.seconds >= 0.95 else 2}f}</td>"
                        f"<td>{html.escape(r.what)}</td><td>{html.escape(str(r.counted_as))}</td>"
                        f"<td class='x'>{html.escape(str(r.details))}</td></tr>")
         out.append("</table>")
         if n > limit:
             out.append(f"<p>(the {limit} longest are shown; all {n} are in this trial's times_to_check.csv)</p>")
     if dec:
-        out.append(f"<p><b>{dec} stretch(es) ({float(metrics.get('seconds_decided_by_person', 0)):.1f} s) were "
+        out.append(f"<p><b>{dec} stretch{'es' if dec != 1 else ''} ({float(metrics.get('seconds_decided_by_person', 0)):.1f} s) {'were' if dec != 1 else 'was'} "
                    "decided by a person</b> and used instead of the computer's result.</p>")
     return out
 
@@ -137,9 +137,11 @@ def write_report(path: Path, title: str, metrics: dict, figures: list[Path], war
         parts.append(extra_html)
     if checks is not None:
         parts += _checks_html(checks, metrics)
-    if main:
+    if main:  # the figures before the long table of technical names (they stood under it in earlier versions)
+        parts.append("<h2>Figures</h2>")
+        parts += [_img(f) for f in figures if Path(f).exists()]
         parts.append("<h2>All measures (technical names: the key at the bottom of this page explains their parts; "
-                     "each measure is explained in the app's Help tab)</h2>")
+                     "each measure is explained in the app's Help)</h2>")
     parts.append("<div class='grid'>")
     n_blank = 0
     for gtitle, rows in _group(metrics):
@@ -152,10 +154,11 @@ def write_report(path: Path, title: str, metrics: dict, figures: list[Path], war
         parts.append("</table></div>")
     parts.append("</div>")
     if n_blank:
-        parts.append(f"<p class='small'>{n_blank} measure(s) had no value for this trial (for example no head scans, or "
-                     "too little time seen) and are not listed; they are blank in summary.csv.</p>")
-    parts.append("<h2>Figures</h2>")
-    parts += [_img(f) for f in figures if Path(f).exists()]
+        parts.append(f"<p class='small'>Not listed (blank in summary.csv): {n_blank} measure{'s' if n_blank != 1 else ''} without a value for this "
+                     "trial, for example no head scans, or too little time seen.</p>")
+    if not main:
+        parts.append("<h2>Figures</h2>")
+        parts += [_img(f) for f in figures if Path(f).exists()]
     from .glossary import key_html
 
     parts.append(key_html())

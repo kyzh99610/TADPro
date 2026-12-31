@@ -24,6 +24,18 @@ SAME_SQUARE = 2.0  # the largest mean change in any square of SQUARE x SQUARE of
 SQUARE = 16
 STEP_S = 30.0  # how far apart the frames compared are
 MIN_S = 5.0  # a picture that stood still for less than this at the very end is not reported
+MAX_LOST_S = 20.0  # a camera that hung and came back: more than this lost in all = the trial is left out, too
+
+
+def left_out(froze_s, not_filmed_s) -> bool:
+    """Was too much of the trial not filmed for a group comparison? (qc_picture_froze_s, qc_not_filmed_s)"""
+    def num(v) -> float:
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return float("nan")
+
+    return num(froze_s) >= 0 or num(not_filmed_s) > MAX_LOST_S
 
 
 def same(a: np.ndarray | None, b: np.ndarray | None) -> bool | None:
@@ -80,23 +92,3 @@ def froze_at(read, first: int, last: int, fps: float) -> tuple[int, int] | None:
         else:
             lo = mid
     return hi, end
-
-
-def video_froze_at(path, end_s: float = 960.0) -> float | None:
-    """The time (s) at which one video's picture froze, looked for from its start to end_s (16:00, where a trial ends);
-    None = it did not, or the video cannot be read. About 10 seconds for a GoPro recording: the Join page tells at
-    once, while the tadpole may still be tested again."""
-    from .io import frame_times
-    from .lookalike import frame_reader
-    from .videofind import _frame_count
-
-    try:
-        n = _frame_count(path)
-        times = frame_times(path)
-        if not n or times is None or len(times) < 2:
-            return None
-        fps = (len(times) - 1) / float(times[-1] - times[0])
-        found = froze_at(frame_reader([(path, n)]), 0, min(n, len(times), int(np.searchsorted(times, end_s))) - 1, fps)
-        return None if found is None else float(times[found[0]])
-    except Exception:  # noqa: BLE001 - an extra check: it never stops the joining
-        return None

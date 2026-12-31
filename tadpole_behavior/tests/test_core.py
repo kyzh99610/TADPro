@@ -148,7 +148,6 @@ def test_auto_zones_25pct_roi(roi, kind, assay, stim, rest):
 
 
 def test_uniform_background_gives_no_zones():
-    import cv2
 
     true = Arena(500, 500, 420)
     bg = make_background(1000, true, "light_dark", "half")

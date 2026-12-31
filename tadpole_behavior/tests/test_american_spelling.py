@@ -11,7 +11,7 @@ import tadpole_behavior
 
 PKG = Path(tadpole_behavior.__file__).parent
 BRITISH = re.compile(r"\b(behaviour\w*|colour\w*|(re)?analys(e|ed|ing)|centre\w*|labell\w*|grey\w*|favourite|"
-                     r"recognis\w*|(milli|centi)?metres?|anti-?clockwise|(un)?tick(ed)?|whilst)\b", re.I)
+                     r"recognis\w*|(milli|centi)?metres?|anti-?clockwise|(un)?tick(ed)?|whilst|fertilis\w*|normalis\w*|summaris\w*|stabilis\w*|onwards|neighbour\w*)\b", re.I)
 SQL = re.compile(r"\b(SELECT|CREATE TABLE|INSERT INTO|ALTER TABLE)\b")
 # names inside the page script and style of profiles.py, never shown
 CODE = re.compile(r"\.colours\b|\"colours\"|\btp-tick\b")

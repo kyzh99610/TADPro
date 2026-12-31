@@ -18,7 +18,8 @@ uv run python -m pytest -q            # the tests (simulated tadpoles)
 | `preprocess.py`, `lookalike.py`, `video_fill.py`, `light_gaps.py` | clean the track; tell marks from the tadpole with the video |
 | `metrics.py`, `kinematics.py`, `preference.py`, `morphology.py` | the measures |
 | `compare_groups.py`, `database.py`, `profiles.py`, `timecourse.py` | groups, the results database and its reports |
-| `joining.py`, `backup.py`, `frozen.py`, `scene_check.py` | camera pieces, backups, damaged or disturbed videos |
+| `joining.py`, `backup.py` | camera pieces, backups |
+| `frozen.py`, `keyframes.py`, `video_health.py`, `scene_check.py` | check the video itself once a second: a camera that hangs or moves, light that changes, a track that is not on a tadpole |
 | `webapp.py`, `web/`, `gui.py` | the app window and the expert tools |
 
 Every setting is explained in `config.py` and `default_config.yaml`, every measure in the app's Help

@@ -53,6 +53,7 @@ import pandas as pd
 
 from . import tablekit
 from . import xlsx_style
+from .frozen import left_out
 
 DB_FILE = "tadpole_results.sqlite"
 REPORTS = "reports"
@@ -298,8 +299,8 @@ def add_results(folder: str | Path, db_dir: str | Path | None = None, log=print,
                          model, json.dumps(measures)))
             counts["updated" if old else "added"] += 1
             con.execute("DELETE FROM factors WHERE key=? AND source IN ('sheet','name','video')", (key,))
-            froze = pd.to_numeric(row.get("qc_picture_froze_s"), errors="coerce")
-            if pd.notna(froze):  # lost footage is left out (the lab's rule); your own exclude = no wins (SOURCES)
+            # lost footage is left out (the lab's rule); your own exclude = no wins (SOURCES)
+            if left_out(row.get("qc_picture_froze_s"), row.get("qc_not_filmed_s")):
                 con.execute("INSERT OR REPLACE INTO factors VALUES (?,'exclude','yes','video')", (key,))
             sheet_f = _sheet_factors(row)
             name_f = factors_from_name(trial)
@@ -315,11 +316,11 @@ def add_results(folder: str | Path, db_dir: str | Path | None = None, log=print,
             read_social_workbook(wb, db_dir)
         except Exception as e:  # noqa: BLE001 - the workbook is open or changed: the trials are still added
             log(f"Could not read the social groups from {Path(wb).name} ({e}).")
-    log(f"Database: {counts['added']} trial(s) added, {counts['updated']} updated"
+    log(f"Database: {counts['added']} trial{'s' * (counts['added'] != 1)} added, {counts['updated']} updated"
         + (f", {counts['kept']} kept from the model recommended for their test" if counts["kept"] else "")
         + (f", {counts.get('renamed')} now named for their tadpole (no longer the camera's name)"
            if counts.get("renamed") else "")
-        + (f", {counts['skipped']} failed trial(s) left out" if counts["skipped"] else "") + f" ({folder.name}).")
+        + (f", {counts['skipped']} failed trial{'s' * (counts['skipped'] != 1)} left out" if counts["skipped"] else "") + f" ({folder.name}).")
     _changed(db_dir)
     return counts
 
@@ -416,7 +417,7 @@ def set_factor(keys: list[str], name: str, value: str, db_dir: str | Path | None
     name or sheet then shows again)."""
     name = name.strip()
     if not name:
-        raise FactorNameError("A factor needs a name (e.g. group, clutch, stage).")
+        raise FactorNameError("Type a column name (e.g. group, clutch, stage).")
     if str(value).strip() and bad_factor_names([name], db_dir):
         raise FactorNameError(f"'{name}' is already a column of the results (a measure or the table's own), so it "
                               f"cannot be typed in. Use another name, e.g. '{name}_note'.")
@@ -609,6 +610,10 @@ def read_social_workbook(path: str | Path, db_dir: str | Path | None = None) -> 
     The workbook's groups are for the lab's own tadpoles: IVF tadpoles (LabA, LabB) with the same number are
     other animals and get none. Returns {'tadpoles', 'trials', 'differs_from_name', 'notes'}."""
     groups, notes = social_groups_from_workbook(path)
+    if not groups:  # a wrong file: the groups read from the right one stay (they were deleted in earlier versions)
+        raise ValueError(f"No tadpoles with a social group were found in {Path(path).name}. Nothing was changed. Choose the "
+                         "lab's scoring workbook, the one with a sheet for each social group (for example 'Dense LvD', "
+                         "'Sparse LvD' and 'Individual LvD').")
     set_setting("social_workbook", str(Path(path).resolve()), db_dir)
     df, _ = table(db_dir)
     out = {"tadpoles": len(groups), "trials": 0, "differs_from_name": [], "notes": notes}
@@ -638,7 +643,8 @@ def read_social_workbook(path: str | Path, db_dir: str | Path | None = None) -> 
                                                 f"the workbook {g}")
     con.close()
     if other:
-        notes.append(f"{len(other)} IVF trial(s) share a tadpole number with the workbook but are other animals (the "
+        notes.append(f"{len(other)} IVF trial{'s share' if len(other) != 1 else ' shares'} a tadpole number with the workbook but "
+                     f"{'are other animals' if len(other) != 1 else 'is another animal'} (the "
                      f"workbook is the lab's own tadpoles): no social group given ({', '.join(sorted(other)[:12])}"
                      + (", ..." if len(other) > 12 else "") + ").")
     _changed(db_dir)
@@ -673,7 +679,7 @@ def export_factors(path: str | Path, db_dir: str | Path | None = None) -> Path:
     how = [("EDIT FACTORS", ""),
            ("What", "One row per trial in the database. Change or fill in any factor column; add a new column for a "
                     "new factor (e.g. clutch, stage, group). Do not change the 'key' column."),
-           ("Then", "Save, close Excel, and click 'Read factors back from Excel' in the app's Results database tab."),
+           ("Then", "Save, close Excel, and click 'Read it back from Excel' on TADPro's Results database page."),
            ("Note", "An emptied cell removes your value; a value read from the trial's name or trial sheet then "
                     "shows again."),
            ("Only changes", "Only the cells you change here are read back: values set in the app since this file was "
@@ -742,7 +748,7 @@ def import_factors(path: str | Path, db_dir: str | Path | None = None) -> int:
     compared with the database as it is now. Returns how many changed."""
     new = _factor_sheet(path, "Factors")
     if "key" not in new:
-        raise FactorNameError("The sheet has no 'key' column (make it with 'Edit factors in Excel').")
+        raise FactorNameError("The sheet has no 'key' column (make a new sheet with 'Edit all of it in Excel').")
     bad = bad_factor_names([c for c in new.columns if c not in ("key", "trial", "test")
                             and not str(c).startswith("Unnamed")], db_dir)
     if bad:
@@ -893,15 +899,16 @@ def reports_index(db_dir=None) -> Path:
             link = quote((pages[0] if pages[0].suffix == ".html" else d).relative_to(base).as_posix())
             state = words.get(states.get(d, ""), "")
             rows.append(f"<tr><td><a href='{_h.escape(link)}'>{_h.escape(d.name)}</a></td>"
-                        f"<td>{_h.escape(what.get(d.name, ''))}</td><td>{made:%b %d, %Y %H:%M}</td><td>{state}</td></tr>")
+                        f"<td>{_h.escape(what.get(d.name, ''))}</td><td>{made:%b} {made.day}, {made:%Y %H:%M}</td><td>{state}</td></tr>")
         if rows:
             sections.append(f"<h2>{_h.escape(g.name)}</h2><table><tr><th>Report</th><th>What it shows</th>"
                             f"<th>Made</th><th>Up to date?</th></tr>{''.join(rows)}</table>")
     n_old = sum(v == "old" for v in states.values())
     n_unk = sum(v == "unknown" for v in states.values())
     if n_old or n_unk:
-        banner = ("<p class='banner'><b>" + (f"{n_old} report(s) were made before the database last changed" if n_old
-                  else f"{n_unk} report(s) were made before TADPro checked this") + ".</b> TADPro makes them again by "
+        banner = ("<p class='banner'><b>" + (f"{n_old} report{'s were' if n_old != 1 else ' was'} made before the database last changed" if n_old
+                  else f"{n_unk} report{'s were' if n_unk != 1 else ' was'} made before TADPro checked this")
+                  + ".</b> TADPro makes every such report again by "
                   "itself while it is open (or click <b>Remake all reports</b>: Results database, Reports). "
                   "Your own selections are not checked: they show the trials you chose then.</p>")
     elif states:
@@ -918,7 +925,7 @@ def reports_index(db_dir=None) -> Path:
             ".banner.good{background:#EEF7EE;border-color:#A5D6A7}</style></head><body><h1>Reports: start here</h1>"
             "<p>Every report made from the results database, by test. Click a report to open its page; its Excel file "
             "is in the same folder. TADPro keeps them up to date by itself (Results database, Reports).</p>"
-            f"<p class='unk'>'Up to date?' as checked on {_dt.now():%b %d, %Y %H:%M}. TADPro writes this page again "
+            f"<p class='unk'>'Up to date?' as checked on {_dt.now():%b} {_dt.now().day}, {_dt.now():%Y %H:%M}. TADPro writes this page again "
             "whenever the database changes and whenever a report is made.</p>"
             + banner + "".join(sections) + "</body></html>")
     p = base / INDEX_PAGE
@@ -995,7 +1002,7 @@ def first_tests(df: pd.DataFrame, within: str | None = None) -> tuple[pd.DataFra
         if orphan.any():
             names = df.loc[orphan].set_index("key")["trial"].astype(str) if "key" in df else df.loc[orphan, "trial"]
             both = {k: t for k, t in (df.attrs.get(OTHER_TEST_FIRST) or {}).items() if k in names.index}
-            notes.append(f"{int(orphan.sum())} test(s) labeled Trial 2 or later left out as repeat tests, although no "
+            notes.append(f"{int(orphan.sum())} test{'s' if orphan.sum() != 1 else ''} labeled Trial 2 or later left out as repeat tests, although no "
                          f"Trial 1 of that tadpole in this test is in the database: {', '.join(sorted(names))}."
                          + (f" For {len(both)} of them the Trial 1 is a {'/'.join(sorted(set(both.values())))} test: if "
                             "the numbers count both tests, theirs was a first test after all. To count them, type "
@@ -1011,14 +1018,14 @@ def first_tests(df: pd.DataFrame, within: str | None = None) -> tuple[pd.DataFra
     first = order.drop_duplicates(by, keep="first")
     n_rep = len(order) - len(first) + later_with_first
     if n_rep and within is None:
-        notes.append(f"{n_rep} repeat test(s) of the same tadpole left out: each tadpole counts once, with its first "
+        notes.append(f"{n_rep} repeat test{'s' if n_rep != 1 else ''} of the same tadpole left out: each tadpole counts once, with its first "
                      "test (e.g. Trial 1, or the first day).")
     elif n_rep:
-        notes.append(f"{n_rep} repeat test(s) of the same tadpole within a {within.replace('_', ' ')} group left out: "
+        notes.append(f"{n_rep} repeat test{'s' if n_rep != 1 else ''} of the same tadpole within a {within.replace('_', ' ')} group left out: "
                      "each tadpole counts once in each group, with its first test there.")
     excl = _excluded(first)
     if excl.any():
-        notes.append(f"{int(excl.sum())} tadpole(s) whose first test is marked exclude = yes are left out (their "
+        notes.append(f"{int(excl.sum())} tadpole{'s' if excl.sum() != 1 else ''} whose first test is marked exclude = yes left out (their "
                      "later tests are not used instead).")
         first = first[~excl]
     return first.drop(columns=["_animal", "_rec", "_no"]), notes
@@ -1032,7 +1039,7 @@ def untreated_first_tests(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     phase = df.get("drug_phase", pd.Series("", index=df.index)).fillna("").astype(str).str.lower()
     after = phase.eq("after")
     if after.any():
-        notes.append(f"{int(after.sum())} trial(s) after a drug (pCPA, FLX) left out: untreated tadpoles only "
+        notes.append(f"{int(after.sum())} trial{'s' if after.sum() != 1 else ''} after a drug (pCPA, FLX) left out: untreated tadpoles only "
                      "(the tests before the drug are kept).")
         df = df[~after]
     df, more = first_tests(df)
@@ -1047,7 +1054,7 @@ def control_first_tests(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     df, notes = untreated_first_tests(df)
     ivf = _is_ivf(df)
     if ivf.any():
-        notes.append(f"{int(ivf.sum())} IVF tadpole(s) left out: controls are naturally mated (IVF tadpoles are "
+        notes.append(f"{int(ivf.sum())} IVF tadpole{'s' if ivf.sum() != 1 else ''} left out: controls are naturally mated (IVF tadpoles are "
                      "only in the IVF vs naturally mated comparison).")
     return df[~ivf], notes
 
@@ -1086,7 +1093,7 @@ def standard_report(kind: str, test: str, db_dir: str | Path | None = None, keys
     inside = g.str.lower().isin(canon)
     if (~inside).any():  # e.g. the 'Same Batch' tadpoles: how they were raised is not known
         other = sorted(df.loc[~inside, "trial"].astype(str))
-        notes.append(f"{len(other)} {test} tadpole(s) without a {factor.replace('_', ' ')} left out of this comparison "
+        notes.append(f"{len(other)} {test} tadpole{'s' if len(other) != 1 else ''} without a {factor.replace('_', ' ')} left out of this comparison "
                      "only; they count in every other report"
                      + (f": {', '.join(other)}." if len(other) <= 12 else "."))
     df = df[inside].copy()
@@ -1151,7 +1158,7 @@ def drug_report(drug: str, test: str = "LvD", db_dir: str | Path | None = None,
     d, notes = first_tests(d, within="drug_phase")  # each tadpole's first test before and its first after
     if len(other):
         n_other = animal_of(other).nunique()
-        notes.append(f"{n_other} {'naturally mated' if ivf_only else 'IVF'} tadpole(s) given {drug} left out: "
+        notes.append(f"{n_other} {'naturally mated' if ivf_only else 'IVF'} tadpole{'s' if n_other != 1 else ''} given {drug} left out: "
                      + ("they are the lab's drug comparison, report '" + drug + " before vs after'."
                         if ivf_only else
                         f"IVF tadpoles are in their own report, 'IVF {drug} before vs after', and never in this "
@@ -1161,7 +1168,7 @@ def drug_report(drug: str, test: str = "LvD", db_dir: str | Path | None = None,
     paired = set(n_phase[n_phase == 2].index)
     alone = d[~d["animal"].isin(paired)]
     if len(alone):
-        notes.append(f"{alone['animal'].nunique()} tadpole(s) tested only before or only after {drug} left out (no "
+        notes.append(f"{alone['animal'].nunique()} tadpole{'s' if alone['animal'].nunique() != 1 else ''} tested only before or only after {drug} left out (no "
                      f"pair): {', '.join(sorted(alone['trial'].astype(str)))}.")
     d = d[d["animal"].isin(paired)].copy()
     if len(paired) < 3:
@@ -1241,7 +1248,7 @@ def age_report(test: str = "LvD", db_dir: str | Path | None = None, keys: list[s
     df, notes = control_first_tests(df)
     no_age = df["dpf"].isna()
     if no_age.any():
-        notes.append(f"{int(no_age.sum())} tadpole(s) without a recorded age left out.")
+        notes.append(f"{int(no_age.sum())} tadpole{'s' if no_age.sum() != 1 else ''} without a recorded age left out.")
     df = df[~no_age].copy()
     if len(df) < 6:
         raise ValueError(f"Age ({test}): fewer than 6 tadpoles with a recorded age ({len(df)}).")
@@ -1355,12 +1362,12 @@ def compare_report(test: str, factor: str, pair: str | None = None, db_dir: str 
             alone = df[~df["animal"].isin(both)]
             df, pair = df[df["animal"].isin(both)].copy(), "animal"
             notes.append(f"The same {len(both)} tadpoles are in both groups, so they are compared paired by tadpole."
-                         + (f" {len(alone)} trial(s) of tadpoles in only one group are left out: "
+                         + (f" {len(alone)} trial{'s' if len(alone) != 1 else ''} of tadpoles in only one group left out: "
                             f"{', '.join(sorted(alone['trial'].astype(str)))}." if len(alone) else ""))
         else:
-            notes.append(f"CAUTION: {len(both)} tadpole(s) are in more than one group. The tests take every value for "
+            notes.append(f"CAUTION: {len(both)} tadpole{'s are' if len(both) != 1 else ' is'} in more than one group. The tests take every value for "
                          "a different tadpole, so their p values are only a guide here.")
-    notes.insert(0, f"Included: {len(df)} {test} trial(s) with a {factor.replace('_', ' ')}, one per tadpole in each "
+    notes.insert(0, f"Included: {len(df)} {test} trial{'s' if len(df) != 1 else ''} with a {factor.replace('_', ' ')}, one per tadpole in each "
                     "group (trials after a drug are kept).")
     out = _report_dir(db_dir, f"{test} by {factor}", keys)
     data = df.assign(status="ok")
@@ -1504,7 +1511,7 @@ def _plain(col: str) -> str:
 
 
 FACTOR_LABELS = {"social_group": "Social group", "sheet": "Sheet of the scoring workbook",
-                 "drug": "Drug (given after this test)", "drug_phase": "Before/after drug", "mating": "Mating",
+                 "drug": "Drug (given before or after this test)", "drug_phase": "Before/after drug", "mating": "Mating",
                  "origin": "IVF from", "trial_no": "Trial number", "recorded": "Recording date",
                  "ivf_batch": "IVF batch", "exclude": "Left out"}
 
@@ -1634,12 +1641,12 @@ def factors_report(test: str, db_dir: str | Path | None = None, keys: list[str] 
     if keys:
         df = df[df["key"].isin(keys)]
         df, picked = first_tests(df)
-        picked.insert(0, f"Your selection: {len(df)} {test} tadpole(s), one test per tadpole (its first); trials "
+        picked.insert(0, f"Your selection: {len(df)} {test} tadpole{'s' if len(df) != 1 else ''}, one test per tadpole (its first); trials "
                          "after a drug are kept.")
     else:
         df, picked = control_first_tests(df)
         picked.insert(0, f"Control tadpoles: untreated and naturally mated, one test per tadpole (its first): "
-                         f"{len(df)} {test} tadpole(s). Treated and IVF tadpoles are compared in their own reports. "
+                         f"{len(df)} {test} tadpole{'s' if len(df) != 1 else ''}. Treated and IVF tadpoles are compared in their own reports. "
                          "Select trials to choose others.")
     df = df.copy()
     y = pd.to_numeric(df.get(outcome), errors="coerce")
@@ -1690,13 +1697,13 @@ def factors_report(test: str, db_dir: str | Path | None = None, keys: list[str] 
         ax.set_yticks(range(len(top)), [w[:58] for w in top["what"]], fontsize=8)
         ax.axvline(0, color="#555", lw=0.8)
         ax.set_xlabel(f"Spearman rho with the preference index (PI) ({test})")
-        ax.set_title("The 20 strongest links (red = still clear after the correction for testing many, q < 0.05)",
+        ax.set_title(f"The {len(top)} strongest links (red = still clear after the correction for testing many, q < 0.05)",
                      fontsize=9)
         fig.tight_layout()
         figs.append(out / "links.png")
         fig.savefig(figs[-1], dpi=130)
         plt.close(fig)
-        best = num[num["kind"] != "factor"].head(6)
+        best = num[num["kind"] != "trial information"].head(6)
         if len(best):
             fig, axs = plt.subplots(2, 3, figsize=(11, 6.6))
             for ax, (_, r) in zip(axs.ravel(), best.iterrows()):
@@ -1742,7 +1749,7 @@ def factors_report(test: str, db_dir: str | Path | None = None, keys: list[str] 
     where = ("" if not np.isfinite(p_ch) else f": they prefer {roi} (more than chance, {fmt_p(p_ch)})"
              if p_ch < 0.05 and m > chance else f": they avoid {roi} (less than chance, {fmt_p(p_ch)})"
              if p_ch < 0.05 else f": not different from chance ({fmt_p(p_ch)})")
-    short = [f"{n} tadpoles, PI {m:.2f} ± {se:.2f} (0.25 = no preference){where}."]
+    short = [f"{n} tadpoles, PI {m:.2f} ± {se:.2f} (mean ± SEM; 0.25 = no preference){where}."]
     if len(num):
         strong = num[num["q"] < 0.05]
         short.append(f"{len(strong)} of the {len(num)} behaviors and trial details tested go clearly with the PI "
@@ -1759,7 +1766,7 @@ def factors_report(test: str, db_dir: str | Path | None = None, keys: list[str] 
                           zip(lv["group"], lv["mean"], lv["sem"], lv["n"]))
         said = ("differs clearly" if r["q"] < 0.05 else "may differ (only before allowing for testing many)"
                 if r["p"] < 0.05 else "no clear difference")
-        short.append(f"PI by {factor_label(r['factor']).lower()}: {said} ({r['test']}, {fmt_p(r['p'])}): {parts}.")
+        short.append(f"PI by {factor_label(r['factor']).lower()}: {said} ({r['test']}, {fmt_p(r['p'])}); mean ± SEM: {parts}.")
     who = list(picked)
     if per_seen:
         who.append("Light vs dark: the tadpole can only be followed in the light, so counts and totals (number of "
@@ -1769,7 +1776,7 @@ def factors_report(test: str, db_dir: str | Path | None = None, keys: list[str] 
     if same_as:
         who.append("Measures that are the same number under two names are shown once (the other name is in the "
                    "table's 'Same as' column).")
-    readme = [("WHAT GOES WITH THE PREFERENCE", ""), ("Test", test), ("Made", f"{datetime.now():%d %b %Y %H:%M}"),
+    readme = [("WHAT GOES WITH THE PREFERENCE", ""), ("Test", test), ("Made", f"{datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}"),
               ("Tadpoles", str(n))] + [("Who is included" if i == 0 else "", w) for i, w in enumerate(who)] + [
               ("", ""), ("IN SHORT", "")] + [("", x) for x in short] + [
               ("", ""), ("THE SHEETS IN THIS FILE", ""),
@@ -1785,7 +1792,7 @@ def factors_report(test: str, db_dir: str | Path | None = None, keys: list[str] 
               ("Groups", "Mann-Whitney U (2 groups) or Kruskal-Wallis (3 or more), as in the papers on this assay; "
                          "mean ± SEM."),
               ("Kind", "'how the preference shows' = swimming bouts, bout duration and latency to the first entry "
-                       "(together they make up the PI); 'behavior' = everything else measured; 'trial "
+                       "(bouts x mean bout duration = the time in the ROI); 'behavior' = everything else measured; 'trial "
                        "information' = from the names, the scoring workbook or typed in.")]
     links = (num.assign(higher=["more / higher" if v > 0 else "less / lower" for v in num["rho"]])[
         ["what", "kind", "higher", "rho", "n", "p", "q", "same as", "column"]].rename(columns={
@@ -1839,7 +1846,7 @@ table.t{{border-collapse:collapse;font-size:13.5px}}table.t td:nth-child(n+4){{w
 #e6e6e6;text-align:left;vertical-align:top}}table.t tr:first-child th{{background:#F2F2F2;border-bottom:2px solid #ccc}}
 details{{margin:14px 0}}summary{{cursor:pointer;font-weight:600;color:#1F4E79}}</style></head><body>
 <h1>{e(test)}: what goes with the preference</h1>
-<p class='sub'>Every behavior and trial detail set against the preference index (PI). Made {datetime.now():%d %b %Y %H:%M}
+<p class='sub'>Every behavior and trial detail set against the preference index (PI). Made {datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}
 from the results database. Numbers: what_goes_with_the_preference.xlsx.</p>
 <div class='short'><h2>In short</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in short)}</ul></div>
 <h2>Who is included</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in who)}</ul>

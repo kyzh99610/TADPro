@@ -91,6 +91,12 @@ KIND_TEXT = {
     "cut_off": "Lost in the light next to the video's edge",  # light_gaps.py: the video cuts off a part of the light
     "stuck": "Tracking held on one spot",
     "scene_change": "Something large changed in the picture",  # scene_check.py: hands, whiteboard, dish moved
+    "not_filmed": "Not filmed: the camera hung",  # video_health.py, this one and the five below
+    "moved": "The dish or the camera moved",
+    "light_changed": "The light or the color changed",
+    "not_tadpole": "The track is not on a tadpole-like shape",
+    "two_shapes": "Two tadpole-like shapes at once",
+    "seen_elsewhere": "A tadpole-like shape the tracking missed",
     "island": "Short detection out of nowhere, not the tadpole",  # lookalike.island_look_alikes: dropped
     "odd_shape": "Odd body shape (a look-alike?)",  # morphology.odd_shape_stretches
     "small": "Too small to be the tadpole (a speck?)",  # lookalike.small_look_alikes: dropped
@@ -413,7 +419,7 @@ def uncertain_times(df: pd.DataFrame, layout, params, auto_zone: np.ndarray,
     for spot in held or ([] if df.attrs.get("stuck_checked") else stuck_spots(df)):
         at = fill_short_gaps(spot["mask"], int(round(2.0 * fps)))
         why = ", ".join(spot["reasons"])
-        why = f"; {why}" if why.startswith("found in the video") else f" with {why}"
+        why = f"; {why}"
         if spot.get("jumped"):  # short bursts the track jumped to (lookalike.jump_look_alikes): each one listed
             for s, e in runs(spot["mask"]):
                 add("jump", s, e, f"out of sight ({zname(z[s])}), not the mark" if z[s] else
@@ -433,7 +439,7 @@ def uncertain_times(df: pd.DataFrame, layout, params, auto_zone: np.ndarray,
                 add("island", s, e, f"out of sight ({zname(z[s])}), not the mark",
                     f"a burst of detection at ({spot['x']:.0f}, {spot['y']:.0f} px) with the tadpole unseen before "
                     f"and after that did not move; the video there looks the same as when the tadpole is elsewhere (Q "
-                    f"{spot['q']:.2f}; {spot['returns']} such burst(s) at this place). Counted as the tadpole out "
+                    f"{spot['q']:.2f}; {spot['returns']} such burst{'s' if spot['returns'] != 1 else ''} at this place). Counted as the tadpole out "
                     "of sight. If the tadpole really was there, decide 'in the ROI' / 'outside the ROI'")
             continue
         for s, e in runs(at):
@@ -460,7 +466,7 @@ def uncertain_times(df: pd.DataFrame, layout, params, auto_zone: np.ndarray,
             return f"{what} {v:.1f}x" if np.isfinite(v) else f"{what} not seen"
 
         add("odd_shape", s, e, f"the tadpole, in {zname(z[s])}",
-            f"{x(med['eye_sep_rel'], 'eyes as far apart')}, {x(med['head_len_rel'], 'eyes to gut')}, "
+            f"{x(med['eye_sep_rel'], 'distance between the eyes')}, {x(med['head_len_rel'], 'eyes to gut')}, "
             f"{x(med['body_path_rel'], 'eyes to tail tip')} (x the tadpole's usual): a look-alike (a mark, its mirror "
             "image), a detection mixed between the tadpole and a mark, or the tadpole seen side-on. Check the video: "
             "if the tadpole was elsewhere, decide where (or leave the stretch out)")
@@ -677,8 +683,8 @@ def write_review(checks: pd.DataFrame, path: str | Path, previous: pd.DataFrame 
         ("   leave out", "you cannot tell either: those seconds are left out of the ROI share"),
         ("   (blank)", "keep what the computer decided"),
         ("If it was in for part of the time", "Leave it blank (or 'leave out'), and say so in 'Your note'."),
-        ("Then", "Save this file (keep its name and folder) and analyze the same folder again - in the app press "
-                 "'Analyze' again with the same 'Save results in' folder. Your decisions are used: the ROI time, "
+        ("Then", "Save this file (keep its name and folder) and have the trials measured again: in the app, 'Check unsure times' "
+                 "and then 'Use my decisions'. Your decisions are used: the ROI time, "
                  "visits and every other number are recomputed, and the report says how many seconds you decided."),
         ("Your decisions are kept", "This file is rewritten after each analysis, but what you typed in 'Your "
                                     "decision' and 'Your note' is carried over."),

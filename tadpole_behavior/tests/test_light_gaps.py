@@ -92,3 +92,61 @@ def test_what_the_video_cannot_tell_stays_as_it_was():
 def test_without_a_hidden_zone_nothing_is_looked_at():
     df, info = decide(table(), layout(), AnalysisParams(), None, 0, (400, 400))
     assert info["looked"] == 0 and "zone_by_video" not in df
+
+
+# ---- counted as dark, lost and found again at the wall within a moment
+WALL = (C - 136.0, C + 26.0)  # in the light, on the dish wall, near the light/dark border
+
+
+def at_wall(there, a=250, b=265, spot=WALL, tail=False):
+    """Seen in the light at `spot` until frame 400 but for a..b (counted as dark); in the dark from 400 on."""
+    lay, rng = layout(), np.random.default_rng(0)
+    yy, xx = np.mgrid[0:400, 0:400]
+    light = lay.zones[0].contains(np.column_stack([xx.ravel(), yy.ravel()])).reshape(400, 400)
+
+    def read(i):
+        im = np.where(light, 200.0, 40.0) + rng.normal(0, 2, (400, 400))
+        if there(i):
+            w, h, dark = (9, 3, 150) if tail and a <= i < b else (14, 7, 90)
+            im[((xx - spot[0]) / w) ** 2 + ((yy - spot[1]) / h) ** 2 <= 1] = dark
+        return np.clip(im, 0, 255).astype(np.uint8)
+
+    seen = np.arange(N) < 400
+    seen[a:b] = False
+    pos = np.where(seen[:, None], spot, np.nan)
+    df = pd.DataFrame({"zone": np.where(seen, "light", "dark").astype(object), "zone_pt_x_px": pos[:, 0],
+                       "zone_pt_y_px": pos[:, 1], "zone_inferred": ~seen, "zone_stayed": False, "zone_bridged": False})
+    df.attrs.update(fps=FPS, body_length_px=BL)
+    params = AnalysisParams()
+    params.zones.hidden_zone = "dark"
+    df, info = decide(df, lay, params, read, 0, (400, 400))
+    return df["zone"].to_numpy(str)[a:b] if "zone" in df else None, info, df
+
+
+def test_lost_at_the_wall_for_a_moment_is_not_a_trip_into_the_dark():
+    z, info, df = at_wall(lambda i: i < 400)
+    assert (z == "light").all() and info["wall_n"] == 1 and info["wall_s"] == pytest.approx(1.5)
+    assert info["light_s"] == 0 and info["looked"] == 0  # told apart from the stretches of the first check
+    assert not df["zone_inferred"][250:265].any() and df["zone_inferred"][400:].all()
+
+
+def test_a_real_quick_trip_along_the_wall_stays_one():
+    z, info, _ = at_wall(lambda i: i < 250 or 265 <= i < 400)
+    assert (z == "dark").all() and info["wall_looked"] == 1 and info["wall_n"] == 0
+    z, info, _ = at_wall(lambda i: i < 256 or 265 <= i < 400)  # gone for the second half: not shortened either
+    assert (z == "dark").all() and info["wall_s"] == 0
+
+
+def test_only_a_tail_in_the_light_is_not_the_tadpole_in_the_light():
+    z, info, _ = at_wall(lambda i: i < 400, tail=True)
+    assert (z == "dark").all() and info["wall_n"] == 0
+
+
+def test_lying_across_the_border_stays_as_it_was():
+    z, info, _ = at_wall(lambda i: i < 400, spot=(C - 137.0, C + 5.0))
+    assert (z == "dark").all() and info["wall_looked"] == 1 and info["wall_n"] == 0
+
+
+def test_away_from_the_wall_or_longer_it_stays_as_it_was():
+    assert at_wall(lambda i: i < 400, spot=SPOT)[1]["wall_looked"] == 0
+    assert at_wall(lambda i: i < 400, a=250, b=310)[1]["wall_looked"] == 0  # 6 s

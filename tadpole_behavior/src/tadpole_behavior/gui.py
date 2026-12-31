@@ -629,7 +629,7 @@ class JoinTab(StepTab):
                 self.status.set("No recording in this folder is split into pieces, so there is nothing to join. "
                                 "(A GoPro splits a recording into pieces named GX01xxxx, GX02xxxx, ...)")
                 return
-            self.status.set(f"{len(recs)} recordings found, in the order they were filmed. The names below are a "
+            self.status.set(f"{core._n(len(recs), 'recording')} found, in the order they were filmed. The names below are a "
                             "guess from the folder name: compare each with its whiteboard picture and correct it "
                             "if needed.")
             self.warn.set(warning)
@@ -667,7 +667,7 @@ class JoinTab(StepTab):
     def join(self):
         names = [v.get().strip() for v in self.name_vars]
         out_dir = Path(self.out.get())
-        if not messagebox.askyesno("Join the videos", f"Join {len(self.recs)} recordings into\n{out_dir}?\n\n"
+        if not messagebox.askyesno("Join the videos", f"Join {core._n(len(self.recs), 'recording')} into\n{out_dir}?\n\n"
                                    + "\n".join(f"  {n}.mp4" for n in names)):
             return
         self.join_btn.configure(state="disabled")
@@ -680,7 +680,7 @@ class JoinTab(StepTab):
             if isinstance(res, Exception):
                 self.status.set(f"Joining stopped: {res}")
             else:
-                self.status.set(f"Done: {len(res)} joined video(s) in {out_dir}.")
+                self.status.set(f"Done: {core._n(len(res), 'joined video')} in {out_dir}.")
                 open_path(out_dir)
 
         self.app.background(work, self.log, done)
@@ -726,10 +726,9 @@ class StartTab(ttk.Frame):
         b.pack(anchor="w", fill="x", pady=2)
         Tooltip(b, "Simulates a tadpole in a light/dark dish (25% light quadrant), runs the complete analysis and "
                    "opens the report. Takes about 20 s. Shows what real results look like.")
-        b = ttk.Button(side, text="Import a tracking model file...", command=self.import_model)
+        b = ttk.Button(side, text="Import a tracking model...", command=self.import_model)
         b.pack(anchor="w", fill="x", pady=2)
-        Tooltip(b, "Install a trained model shared by another computer (a .model.zip file, made with "
-                   "'tadpole model export'). tracking\\runs\\recommended_model.txt decides which test uses it. "
+        Tooltip(b, "Install a trained model shared by another computer (a .model.zip file). "
                    "No training needed.")
         b = ttk.Button(side, text="Back up results to the backup drive", command=self.backup)
         b.pack(anchor="w", fill="x", pady=2)
@@ -1020,7 +1019,7 @@ class QuickTab(StepTab):
             messagebox.showerror(e.title, e.message)
             return
         q = plan.question()
-        if q and not messagebox.askyesno("This will take a while", q):
+        if q and not messagebox.askyesno("Start the analysis?", q):
             return
         db_dir = self.app.db.current_dir()
         self.stop_event.clear()
@@ -1323,7 +1322,8 @@ class TrackTab(StepTab):
 
     def start(self):
         if not self.model.get():
-            messagebox.showerror("No model", "No trained model available. Train one in step 2 first.")
+            messagebox.showerror("No model", "No tracking model is installed. Click 'Import a tracking model' on the Home tab (a .model.zip file)"
+                                 ", or train one in step 2.")
             return
         v = self.videos.get().strip()
         if not v:
@@ -1341,8 +1341,8 @@ class TrackTab(StepTab):
         self.log.clear()
         todo = [p for p in ops.list_videos(v) if not (skip and (out / f"{p.stem}.predictions.slp").exists())]
         minutes = ops.count_frames(todo) / ops.TRACK_FPS / 60 if todo else 0
-        self.log.append(f"Tracking {len(ops.list_videos(v))} video(s) with model '{model}' -> {out}"
-                        + (f"\nAbout {minutes:.0f} min for the {len(todo)} video(s) not tracked yet "
+        self.log.append(f"Tracking {core._n(len(ops.list_videos(v)), 'video')} with model '{model}' -> {out}"
+                        + (f"\nAbout {minutes:.0f} min for the {core._n(len(todo), 'video')} not tracked yet "
                            f"(~{ops.TRACK_FPS:.0f} frames/s on this computer's GPU)." if todo else ""))
 
         def work(log):  # building the job may look at each video (automatic model choice): not on the UI thread
@@ -1365,6 +1365,9 @@ class TrackTab(StepTab):
         elif ok is True:
             messagebox.showinfo("Tracking finished", "Predictions are ready. Next: step 5 (Analyze), "
                                 "or check them in SLEAP first.")
+        else:
+            messagebox.showwarning("Tracking did not finish", "Not every video was tracked. The messages below the "
+                                   "buttons say why (red lines). Start it again: videos already tracked are kept.")
 
 
 # ============================================================================ 4 arena
@@ -1720,7 +1723,7 @@ class AnalyzeTab(StepTab):
         choice = tk.StringVar(value="quadrant15")
         ttk.Label(win, text="Start from which settings?", style="H.TLabel").pack(anchor="w", padx=12, pady=8)
         ttk.Radiobutton(win, text="15-min quadrant protocol (recommended for the 25% ROI assays):\n"
-                        "skip 1-min acclimation, analyze 60-960 s, 14 cm dish, head-based ROI rule",
+                        "skip 1-min acclimation, analyze 60-960 s, 138 mm dish, head-based ROI rule",
                         variable=choice, value="quadrant15").pack(anchor="w", padx=16, pady=4)
         ttk.Radiobutton(win, text="General defaults: whole video, no mm calibration",
                         variable=choice, value="default").pack(anchor="w", padx=16, pady=4)
@@ -1826,6 +1829,9 @@ class AnalyzeTab(StepTab):
             self.log.append(f"\nStopped: {summary.attrs.get('n_analysed', 0)} of {summary.attrs.get('n_trials', 0)} "
                             "trials analyzed; the others keep their earlier results. Results: "
                             f"{self._out() / 'overview.html'}.")
+        elif len(summary) and summary.attrs.get("n_analysed") == 0:
+            self.log.append("\nNothing was analyzed: no tracking files were found. The earlier results in "
+                            f"{self._out()} stay as they are.")
         else:
             self.log.append(f"\nFinished: {n_ok}/{len(summary)} trials OK. Results: {self._out() / 'overview.html'} "
                             f"(web page), results.xlsx (Excel) and summary.csv (all numbers) in that folder.")
@@ -2105,7 +2111,7 @@ class DatabaseTab(StepTab):
             messagebox.showerror("Could not read the workbook", str(e))
             return
         self.refresh()
-        lines = [f"{res['tadpoles']} tadpoles in {Path(f).name}; {res['trials']} trial(s) in the database got their "
+        lines = [f"{res['tadpoles']} tadpoles in {Path(f).name}; {core._n(res['trials'], 'trial')} in the database got their "
                  "social group. The workbook is read again whenever trials are added."]
         lines += res["notes"]
         if res["differs_from_name"]:
@@ -2117,7 +2123,7 @@ class DatabaseTab(StepTab):
     def _sel_count(self):
         n = len(self.tree.selection())
         if n:
-            self.msg.set(f"{n} trial(s) selected.")
+            self.msg.set(f"{core._n(n, 'trial')} selected.")
 
     def _keys(self, need: bool = True) -> list[str]:
         keys = list(self.tree.selection())
@@ -2144,7 +2150,8 @@ class DatabaseTab(StepTab):
         f = Path(f)
         found = [f] if runs.is_results_folder(f) else runs.list_runs(f)
         if not found:
-            messagebox.showinfo("No results here", f"No summary.csv in {f} or in the folders directly inside it.")
+            messagebox.showinfo("No results here", f"There are no TADPro results in\n{f}\nor in the folders directly inside it. "
+                                "Choose a run folder, or the folder that holds your run folders.")
             return
         d = self.current_dir()
         lines = []
@@ -2167,7 +2174,7 @@ class DatabaseTab(StepTab):
         win.transient(self)
         frm = ttk.Frame(win, padding=12)
         frm.pack(fill="both", expand=True)
-        ttk.Label(frm, text=f"For the {len(keys)} selected trial(s):", style="H.TLabel").grid(
+        ttk.Label(frm, text=f"For the {core._n(len(keys), 'selected trial')}:", style="H.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w")
         name, value = tk.StringVar(), tk.StringVar()
         ttk.Label(frm, text="Column (e.g. group, clutch, exclude)").grid(row=1, column=0, sticky="w", **PAD)
@@ -2186,7 +2193,8 @@ class DatabaseTab(StepTab):
             for k in keys:
                 if self.tree.exists(k):
                     self.tree.selection_add(k)
-            self.msg.set(f"{name.get()} = {value.get() or '(yours removed)'} for {len(keys)} trial(s).")
+            self.msg.set((f"{name.get()} = {value.get()}" if value.get() else f"What you typed in '{name.get()}' was removed")
+                         + f" for {core._n(len(keys), 'trial')}.")
 
         ttk.Button(frm, text="Set", style="Big.TButton", command=ok).grid(row=3, column=1, sticky="e", pady=8)
 
@@ -2221,7 +2229,7 @@ class DatabaseTab(StepTab):
             messagebox.showerror("Could not read the sheet", str(e))
             return
         self.refresh()
-        self.msg.set(f"{n} value(s) changed from {p.name}.")
+        self.msg.set(f"{core._n(n, 'value')} changed from {p.name}.")
 
     def remove(self):
         from .database import remove
@@ -2229,13 +2237,13 @@ class DatabaseTab(StepTab):
         keys = self._keys()
         if not keys:
             return
-        if not messagebox.askyesno("Remove from the database", f"Take {len(keys)} trial(s) out of the database? Their "
+        if not messagebox.askyesno("Take out of the database", f"Take {core._n(len(keys), 'trial')} out of the database? Their "
                                    "results folders are not touched; adding the folder again brings them back, but "
                                    "information you typed for them is lost."):
             return
         n = remove(keys, self.current_dir())
         self.refresh()
-        self.msg.set(f"{n} trial(s) removed from the database.")
+        self.msg.set(f"{core._n(n, 'trial')} taken out of the database.")
 
     def make(self, kind: str, args: tuple = ()):
         """One of the database's reports (core.REPORTS, or 'compare' with your own column), made in the background."""

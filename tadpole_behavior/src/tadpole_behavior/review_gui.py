@@ -147,7 +147,7 @@ class ReviewWindow(tk.Toplevel):
                                                             f"{float(v.get('Seconds') or 0):.1f}",
                                                             v.get("Your decision") or ""))
         n_dec = sum(1 for v in self.rows if v.get("Your decision"))
-        self.status.set(f"{len(self.rows)} stretches, {n_dec} decided.")
+        self.status.set(f"{len(self.rows)} stretch{'es' * (len(self.rows) != 1)}, {n_dec} decided.")
 
     def _sort_rows(self, col):
         key = {"trial": "Trial", "what": "What happened", "from": "video_frame_from", "secs": "Seconds",
@@ -187,7 +187,7 @@ class ReviewWindow(tk.Toplevel):
             return
         self._reload(select=v, step=1)  # shows decisions typed in Excel too, and moves to the next stretch
         n_dec = sum(1 for x in self.rows if x.get("Your decision"))
-        self.status.set(f"Saved. {len(self.rows)} stretches, {n_dec} decided.")
+        self.status.set(f"Saved. {len(self.rows)} stretch{'es' * (len(self.rows) != 1)}, {n_dec} decided.")
 
     def _step(self, d: int):
         kids = self.tree.get_children()
@@ -239,8 +239,8 @@ class ReviewWindow(tk.Toplevel):
             return
         self._reload(select=self._current()[1])  # count what is in the file now, including decisions typed in Excel
         n = sum(1 for v in self.rows if v.get("Your decision"))
-        if not messagebox.askyesno("Use my decisions", f"Analyze the folder again with your {n} decision(s)? "
-                                   "(About 5 s per trial; tracking is not repeated.)", parent=self):
+        if not messagebox.askyesno("Use my decisions", f"Analyze the folder again with your {n} decision{'s' * (n != 1)}? "
+                                   "(About a minute per trial; the tracking is not repeated.)", parent=self):
             return
         self.destroy()
         self.on_apply()

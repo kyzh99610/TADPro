@@ -56,7 +56,7 @@ def trials(test: str, db_dir=None) -> tuple[pd.DataFrame, list[str]]:
     first = first[~D._excluded(first)]
     if len(other):
         what = other["origin"].fillna("").astype(str).str.strip().replace("", "the lab's own IVF").value_counts()
-        notes.append(f"{len(other)} other trial(s) in neither group, left out: "
+        notes.append(f"{len(other)} other trial{'s' if len(other) != 1 else ''} in neither group, left out: "
                      + ", ".join(f"{k} {v}" for k, v in what.items()) + ".")
     return first, notes
 
@@ -75,7 +75,7 @@ def per_minute(test: str, first: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]
     for _, r in first.iterrows():
         p = frames_path(r)
         if p is None:
-            skipped.append(f"{r['trial']}: no frame table")
+            skipped.append(f"{r['trial']}: its table of every frame (.frames.csv) was not found; analyze it again")
             continue
         f = pd.read_csv(p, usecols=["time_s", "zone"], low_memory=False)
         m = np.floor(f["time_s"].to_numpy(float) / 60.0)
@@ -84,10 +84,10 @@ def per_minute(test: str, first: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]
         n_known = f["zone"].isin([roi, other]).groupby(f["minute"]).sum()
         pi = n_roi.sum() / n_known.sum() if n_known.sum() else np.nan
         if not np.isfinite(pi) or abs(pi - float(r["roi_frac_time"])) > 0.005:
-            skipped.append(f"{r['trial']}: frame table gives {pi:.3f}, database {float(r['roi_frac_time']):.3f}")
+            skipped.append(f"{r['trial']}: its table of every frame gives a PI of {pi:.3f}, the database {float(r['roi_frac_time']):.3f}; analyze it again")
             continue
         share = (n_roi / n_known.where(n_known > 0)).reindex(range(1, N_MIN + 1))
-        row = {"trial": r["trial"], "group": r["group"], "tadpole": r.get("tadpole"), "date": r.get("date"),
+        row = {"trial": r["trial"], "group": r["group"], "tadpole": r.get("tadpole"), "date": r.get("recorded"),
                "PI": float(r["roi_frac_time"])}
         row.update({f"min_{k}": share.loc[k] for k in range(1, N_MIN + 1)})
         for name, lo, hi in (("first_5", 1, 5), ("last_5", 11, 15)):
@@ -154,8 +154,8 @@ def summarise(pm: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         name, st, p = one_sample(d)
         tests.append({"group": label, "question": "First 5 vs last 5 minutes (paired)", "n": int(np.isfinite(d).sum()),
                       "test": name, "statistic": st, "p": p,
-                      "values": f"{100 * x['first_5'].mean():.1f} ± {100 * sem(x['first_5']):.1f} % -> "
-                                f"{100 * x['last_5'].mean():.1f} ± {100 * sem(x['last_5']):.1f} % "
+                      "values": f"{100 * x['first_5'].mean():.1f} ± {100 * sem(x['first_5']):.1f}% -> "
+                                f"{100 * x['last_5'].mean():.1f} ± {100 * sem(x['last_5']):.1f}% "
                                 f"(change {np.nanmean(d):+.1f} ± {sem(d):.1f} points)"})
     a, b = (pm[pm["group"] == g] for g, _, _ in GROUPS)
     if len(a) and len(b):
@@ -166,7 +166,7 @@ def summarise(pm: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             name, st, p = two_groups(va, vb)
             tests.append({"group": "both", "question": q, "n": f"{np.isfinite(va).sum()} / {np.isfinite(vb).sum()}",
                           "test": name, "statistic": st, "p": p,
-                          "values": f"{np.nanmean(va):+.2f} ± {sem(va):.2f} vs {np.nanmean(vb):+.2f} ± {sem(vb):.2f}"})
+                          "values": f"{np.nanmean(va):+.2f} ± {sem(va):.2f} vs {np.nanmean(vb):+.2f} ± {sem(vb):.2f} {'points per minute' if col else 'points'}"})
     return pd.DataFrame(curve), pd.DataFrame(tests)
 
 
@@ -244,11 +244,11 @@ def page(test, roi_name, pm, curve, tests, notes, skipped, figs, out: Path):
     imgs = "".join(f"<figure><img src='{html.escape(f.name)}' alt='{html.escape(cap)}'><figcaption>"
                    f"{html.escape(cap)}</figcaption></figure>" for f, cap in figs)
     n = pm.groupby("group").size().to_dict()
-    pis = {g: f"{100 * pm.loc[pm.group == g, 'PI'].mean():.1f} ± {100 * sem(pm.loc[pm.group == g, 'PI']):.1f} %"
+    pis = {g: f"{100 * pm.loc[pm.group == g, 'PI'].mean():.1f} ± {100 * sem(pm.loc[pm.group == g, 'PI']):.1f}%"
            for g in n}
     left = "".join(f"<li>{html.escape(s)}</li>" for s in notes + skipped)
     body = (f"<h1>{test}: time in the {roi_name} over the 15 minutes</h1>"
-            f"<p>Made {datetime.now():%d %b %Y %H:%M}. Each tadpole's first test, untreated (tests after a drug left out). Naturally mated: "
+            f"<p>Made {datetime.now():%b} {datetime.now().day}, {datetime.now():%Y %H:%M}. Each tadpole's first test, untreated (tests after a drug left out). PIs are mean ± SEM. Naturally mated: "
             f"{n.get('NM', 0)} tadpoles (PI {pis.get('NM', '')}); LabA IVF: {n.get('LabA IVF', 0)} "
             f"(PI {pis.get('LabA IVF', '')}). Each minute's share is worked out like the trial's PI: time in the "
             f"{roi_name} / time with a known zone, so the 15 minutes add up to the PI. Minute 1 = video 1:00-2:00.</p>"
@@ -259,7 +259,7 @@ def page(test, roi_name, pm, curve, tests, notes, skipped, figs, out: Path):
             "with a known zone in all 15 minutes.</p>"
             + (f"<h2>Left out</h2><ul>{left}</ul>" if left else "")
             + "<p>Excel file in this folder: the curve (mean, SEM, n per minute), every tadpole's 15 minutes, the "
-              "tests.</p>")
+              "tests. Made by TADPro.</p>")
     css = ("body{font-family:Segoe UI,Arial,sans-serif;margin:24px auto;max-width:1000px;padding:0 16px;color:#222;"
            "line-height:1.45}img{max-width:100%;border:1px solid #eee}figure{margin:18px 0}figcaption{font-size:13px;"
            "color:#555}table{border-collapse:collapse;font-size:14px}td,th{padding:6px 10px;border-bottom:1px solid "
@@ -294,11 +294,14 @@ def make(test: str = "GvL", db_dir=None, log=print) -> Path:
     plot_both(curve, roi_name, f)
     figs.append((f, "Both groups on one axis"))
     with pd.ExcelWriter(base / f"{test} time course.xlsx") as xw:
-        curve.to_excel(xw, sheet_name="Curve (mean, SEM)", index=False)
+        curve.rename(columns={"video_time": "video time", "mean_pct": "mean (%)", "sem_pct": "SEM (%)"}).to_excel(
+            xw, sheet_name="Curve (mean, SEM)", index=False)
         out = pm.copy()
         for c in [c for c in out.columns if c.startswith("min_") or c in ("PI", "first_5", "last_5")]:
             out[c] = 100 * out[c]
-        out.rename(columns={f"min_{k}": f"minute {k} (%)" for k in range(1, N_MIN + 1)}).to_excel(
+        out.rename(columns={**{f"min_{k}": f"minute {k} (%)" for k in range(1, N_MIN + 1)}, "PI": "PI (%)",
+                            "first_5": "first 5 min (%)", "last_5": "last 5 min (%)",
+                            "slope_pts_per_min": "slope (points per minute)"}).to_excel(
             xw, sheet_name="Each tadpole", index=False)
         tests.to_excel(xw, sheet_name="Tests", index=False)
         pd.DataFrame({"note": notes + skipped or ["none"]}).to_excel(xw, sheet_name="Left out", index=False)

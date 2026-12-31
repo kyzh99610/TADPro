@@ -197,7 +197,7 @@ def fig_heatmaps(plt, T, out):
     ticks = [v for v in (0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300) if vmin <= v <= vmax]
     cb.set_ticks(ticks)
     cb.set_ticklabels([f"{v:g} s" for v in ticks])
-    cb.set_label("Time spent in each 5 × 5 mm square (seconds; time at the wall in the squares along it)", color=INK2)
+    cb.set_label("Time spent in each square of about 5 × 5 mm (seconds; time at the wall in the squares along it)", color=INK2)
     cb.outline.set_edgecolor(AXIS)
     fig.suptitle("Where each tadpole spent its time (darker = longer; white = never there)", x=0.01, ha="left",
                  fontsize=13, fontweight="bold")
@@ -215,7 +215,8 @@ def fig_paths(plt, T, out):
         (ln,) = ax.plot(x, y, color=col, lw=0.6, alpha=0.7, zorder=2)
         _dish(ax, t, clip=[ln])
         d = t.s.get("total_distance_mm", np.nan)
-        title = f"Tadpole {t.label}: swam {d / 1000:.1f} m" if np.isfinite(d) else f"Tadpole {t.label}"
+        title = (f"Tadpole {t.label}: swam {d / 1000:.1f} m" + (f" in the {t.roi}" if _hidden(t) else "")
+                 if np.isfinite(d) else f"Tadpole {t.label}")
         v = t.df["valid"].to_numpy(bool) & np.isfinite(x) & np.isfinite(y)
         past = float((np.hypot(x[v], y[v]) > t.R + t.wall_cm).sum()) / t.df.attrs["fps"]
         if past > 0:  # cropped by the wall band drawn: say so
@@ -506,7 +507,7 @@ def fig_border_edges(plt, T, out):
         ax.bar(i, u, width=0.62, color=col, zorder=2)
         ax.bar(i, b, bottom=u, width=0.62, color=col, alpha=0.4, zorder=2)
         ax.bar(i, 100 - u - b, bottom=u + b, width=0.62, color=CTRL, alpha=0.35, zorder=2)
-        ax.annotate(f"{ut} U-turn{'s' if ut != 1 else ''}" + (f", {tb} back" if tb else "") + f"\nof {n} times",
+        ax.annotate(f"{ut} U-turn{'s' if ut != 1 else ''}" + (f", {tb} back" if tb else "") + f"\nof {n} time{'s' if n != 1 else ''}",
                     (i, 100), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=8.5)
     ax.set_xticks(xs)
     ax.set_xticklabels([f"Tadpole\n{t.label}" for t in T], fontsize=8.5)
@@ -542,8 +543,9 @@ def fig_border_edges(plt, T, out):
     ax.legend(handles=[Patch(color=INK2, label=f"head dip: head into the {other} and back within 1 s"),
                        Patch(color=INK2, alpha=0.4, label=f"quick trip: out of sight in the {other}, back in 1-5 s")],
               loc="upper left", bbox_to_anchor=(1.0, 1.0), ncol=1, fontsize=8.5)
-    fig.suptitle(f"At the {roi}/{other} edge: did it cross, turn back or U-turn?\n(seen from inside the {roi} only: "
-                 f"the tadpole cannot be seen in the {other})", x=0.01, ha="left", fontsize=13, fontweight="bold")
+    hid = any(_hidden(t) for t in T)
+    fig.suptitle(f"At the {roi}/{other} edge: did it cross, turn back or U-turn?"
+                 + (f"\n(seen from inside the {roi} only: the tadpole cannot be seen in the {other})" if hid else ""), x=0.01, ha="left", fontsize=13, fontweight="bold")
     fig.savefig(out, dpi=150)
     plt.close(fig)
     return True
@@ -613,7 +615,7 @@ def _measures(T):
         return " / ".join(f"{x:.0%}" if np.isfinite(x) else "–" for x in v)
 
     roi = T[0].roi
-    few = " Blank if it was seen for less than 60 s (light/dark)." if any(t.too_little_seen for t in T) else ""
+    few = f" Blank if it was seen for less than {T[0].min_seen_s:.0f} s (light/dark)." if any(t.too_little_seen for t in T) else ""
     # light/dark (dark hidden): swimming, stillness and wall time are shares of the time it could be seen
     share = "% of the time it could be seen" if any(_hidden(t) for t in T) else "% of the trial"
     rows = [
@@ -658,7 +660,9 @@ def _measures(T):
         ("Distance between the eyes", "mm", lambda t: g(t.s, "eye_distance_mm"), "Eye center to eye center, with the head level."),
         ("Body length in eye distances", "", lambda t: g(t.s, "body_length_eye_ratio"), "Proportions; usually 2.5-3.6."),
         ("Body length to the tail fin tip", "mm", lambda t: g(t.s, "body_length_video_mm"), "Its outline on enhanced close-ups of the video, the clear fin included."),
-        ("Frames where it was found", "%", lambda t: g(t.s, "qc_frac_frames_tracked", 100), "Tracking quality."),
+        ("Frames where it was found", "%", lambda t: g(t.s, "qc_frac_frames_tracked", 100),
+         "Low when it stayed in the dark: the time out of sight counts as not found." if any(_hidden(t) for t in T)
+         else "Tracking quality."),
         ("Seconds the computer was unsure about", "s", lambda t: g(t.s, "seconds_to_check"), "Listed in times_to_check.xlsx."),
     ]
     # hand scores of the same videos, when the trial sheet has them: shown under the tracked values
@@ -676,6 +680,8 @@ def _measures(T):
         r = {"Measure": name, "Unit": unit}
         for t in T:
             r[f"Tadpole {t.label}"] = fn(t)
+        if not any(str(v).strip(" /") for k, v in r.items() if k not in ("Measure", "Unit")):
+            continue  # not measured for any of them: no empty row
         r["What it means"] = note
         out.append(r)
     return pd.DataFrame(out)
@@ -732,11 +738,11 @@ def write_tables(T: list, path: Path) -> Path:
             f"Came out of the {roi} (times)": int((rv["left"].astype(str) != "end of window").sum()) if len(rv) else None,
             "First entry (video time)": _clock(w0 + float(s.get(f"latency_s_{roi}", np.nan))),
             "Mean bout duration (s)": _f(s, "roi_mean_visit_s"),
-            "Middle bout time (s, median)": _f(s, "roi_median_visit_s"),
+            "Median bout duration (s)": _f(s, "roi_median_visit_s"),
             "Longest bout (s)": round(float(rv["duration_s"].max()), 1) if len(rv) else None,
             "Visits straight through (in by one edge, out by the other)": _f(s, "roi_visits_pass_through", nd=0),
             "Visits that turned around inside (out by the edge it came in by)": _f(s, "roi_visits_turned_back", nd=0),
-            "Peeks (turned-round visits of 2 s or less)": _f(s, "roi_peeks", nd=0),
+            "Peeks (visits of 2 s or less that turned around inside)": _f(s, "roi_peeks", nd=0),
             "Head dips (head over the edge and back within 1 s)": _f(s, "roi_head_dips", nd=0),
             "Quick trips out (back in 1-5 s)": _f(s, "roi_quick_excursions", nd=0),
             "Swam up to the edge from inside (times)": int(len(ins)),
@@ -749,7 +755,7 @@ def write_tables(T: list, path: Path) -> Path:
             "Swim starts per minute (times it started swimming after a stop)": ok(_f(s, "swim_starts_per_min", nd=2)),
             "Top speed each time it swam (mm per second, average)": ok(round(float(s["mean_swim_episode_peak_speed_bl_s"]) * bl_mm, 1) if np.isfinite(bl_mm) and pd.notna(s.get("mean_swim_episode_peak_speed_bl_s")) else None),
             f"Time still inside the {roi} (s)": _f(s, "roi_stall_s"),
-            "Time along the wall (%)": ok(_f(s, "frac_time_edge", 100)),
+            "Time along the wall (% of the time it could be seen)" if hidden else "Time along the wall (% of the trial)": ok(_f(s, "frac_time_edge", 100)),
             "Seconds it could be seen" if hidden else "Seconds tracked": _f(s, "visible_time_s") if hidden else _f(s, "tracked_s"),
             "Body length (mm)": _f(s, "body_length_mm", nd=2),
             "Distance between the eyes (mm)": _f(s, "eye_distance_mm", nd=2),
@@ -926,17 +932,19 @@ def write_plain_report(results: str | Path, trials: list[str] | None = None, lab
     except PermissionError:
         tables_note = "tables.xlsx is open in Excel and was not updated: close it and make the report again."
     roi = T[0].roi
-    notes = [f"Analysis window: video {float(T[0].s.get('window_start_s', 0)) / 60:.0f}:00 onwards, "
+    notes = [f"Part of the video analyzed: from {_clock(float(T[0].s.get('window_start_s', 0)))[:-2]}, "
              f"{float(T[0].s.get('duration_s', np.nan)):.0f} s. Results folder: {results}.",
-             "Tracking: " + ", ".join(f"tadpole {t.label} found in {float(t.s.get('qc_frac_frames_tracked', np.nan)):.1%} of frames" for t in T) + "."]
+             "Tracking: " + ", ".join(f"tadpole {t.label} found in {float(t.s.get('qc_frac_frames_tracked', np.nan)):.1%} of frames" for t in T) + "."
+             + (f" Time in the {T[0].other} counts as not found." if any(_hidden(t) for t in T) else "")]
     models = sorted({str(t.s.get("tracking_model", "")) for t in T} - {"", "nan"})
     if models:
         notes[-1] += f" Tracking model: {', '.join(models)}."
     if any(t.pref is None for t in T):
         notes.append("The ROI-vs-control-quarter figures need the tadpole to be visible on both sides of the ROI "
                      "(not light/dark videos where it disappears in the dark) and a quarter-shaped ROI.")
-    notes.append("The control = the other three quarters of the dish, of the same size and shape as the "
-                 f"{roi} quarter, and the plain lines between them, where nothing changes.")
+    if any(t.pref is not None for t in T):
+        notes.append("The control = the other three quarters of the dish, of the same size and shape as the "
+                     f"{roi} quarter, and the plain lines between them, where nothing changes.")
     notes.append(f"Swimming bout = one visit to the {roi} quarter, from going in to coming out (the lab's hand-scoring "
                  "'bout'). Swim starts = something else: the times it started swimming after a stop.")
     if any(str(t.s.get("analysis_scope", "")).startswith("visible area only") for t in T):

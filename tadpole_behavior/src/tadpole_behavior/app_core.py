@@ -20,10 +20,14 @@ import time
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import runs
 from . import sleap_ops as ops
 from .hidden import NO_WINDOW
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 SETTINGS_FILE = "app_settings.json"  # in the project folder: show_expert, show_help, db_dir
 VIDEO_TYPES = (".mp4", ".avi", ".mov", ".mkv", ".m4v")
@@ -91,7 +95,7 @@ def open_path(p: str | Path) -> None:
     """Open a file or folder with its usual program; FileNotFoundError if it does not exist (yet)."""
     p = str(p)
     if not os.path.exists(p):
-        raise FileNotFoundError(p)
+        raise FileNotFoundError(errno.ENOENT, "not found", p)
     if sys.platform == "win32":
         os.startfile(p)  # noqa: S606
     else:
@@ -307,7 +311,8 @@ def add_to_database(results: Path, db_dir: Path | None, log) -> None:
 
         add_results(results, db_dir, log)
     except Exception as e:  # noqa: BLE001
-        log(f"Could not add the trials to the results database ({e}).")
+        log(f"Could not add the trials to the results database ({e}). Add them yourself: Results database, 'Add a "
+            "results folder'.")
     try:  # the run's notes.js: notes typed earlier for these trials show on the new pages
         from . import trial_notes
 
@@ -547,7 +552,7 @@ class AnalysisPlan:
         return before + text if text else ""
 
     def start_note(self) -> str:
-        return (f"{len(self.vids)} video(s) from {self.src}\nResults: one run folder per test in {self.dest}\n"
+        return (f"{_n(len(self.vids), 'video')} from {self.src}\nResults: one run folder per test in {self.dest}\n"
                 f"Tracking model: {self.model}. Settings: the lab protocol (video 1:00 to 16:00), dish {self.diam:g} mm."
                 + self._pieces_note("\n"))
 
@@ -629,7 +634,7 @@ def plan_analysis(src: str, out: str, diam_text: str, model: str, only: list | N
     videos of the folder src (the ones that were joined just now)."""
     src = (src or "").strip()
     if not src:
-        raise UserError("No videos chosen", "Choose a video file or a folder of videos (step 1).")
+        raise UserError("No videos chosen", "Choose a video file or a folder of videos first.")
     if not Path(src).exists():
         raise UserError("Videos not found", missing_path_message(src))
     vids = ops.list_videos(src)
@@ -645,11 +650,12 @@ def plan_analysis(src: str, out: str, diam_text: str, model: str, only: list | N
     except ValueError:
         raise UserError("Dish diameter", "Enter the dish's inside diameter in millimeters, e.g. 138.") from None
     if not model:
-        raise UserError("No tracking model", "No trained tracking model is installed yet. A model has to be trained "
-                        "once (expert tools: label and train) before videos can be analyzed.")
+        raise UserError("No tracking model", "No tracking model is installed yet. If you have one (a .model.zip file, usually in "
+                        "the shared_models folder of the project folder), click 'Import a tracking model' on the Home "
+                        "page. If not, train one first: Help, 'Train a tracking model'.")
     if not ops.find_sleap().sleap_track:
         raise UserError("SLEAP missing", "The tracking program (SLEAP) was not found on this computer. Double-click "
-                        "\"Set up this computer.bat\" in the project folder, or see docs/ENVIRONMENT.md.")
+                        "\"Set up this computer.bat\" in the project folder, then start TADPro again.")
     dest = destination(out)
     check_destination(dest, src=src)
     vids, pieces = without_joined_pieces(vids)
@@ -683,8 +689,8 @@ def models_used(summary: pd.DataFrame, test: str | None, log) -> str:
     now = ops.model_per_test().get(test or "")
     for m, n in used.items():
         if now and m != now:
-            log(f"NOTE: {n} trial(s) use an earlier tracking made with {m}; for this test {now} is in use now. To track "
-                f"them again, choose {now} by its name (Analyze videos, tracking model).")
+            log(f"NOTE: {_n(n, 'trial')} {'uses' if n == 1 else 'use'} an earlier tracking made with {m}; for this test {now} is in use now. To track "
+                f"them again, choose {now} by its name (Analyze videos, More options, Tracking model).")
     return ", ".join(f"{m} ({n})" if len(used) > 1 else m for m, n in used.items())
 
 
@@ -1006,8 +1012,14 @@ def result_note(result: list) -> tuple[str, list[Path], bool]:
     if stopped:  # pipeline.analyze_batch: the trials not reached keep their earlier results
         k = sum(int(s.attrs.get("n_analysed", 0)) for _, s in result)
         n_all = sum(int(s.attrs.get("n_trials", len(s))) for _, s in result)
-        return (f"Stopped: {k} of {n_all} trials analyzed; the others keep their earlier results. Results: "
+        new = sum(int(s["status"].astype(str).str.startswith("not analy").sum()) for _, s in result if "status" in s)
+        rest = ("the others are not measured yet" if new >= n_all - k else "the others keep their earlier results" if not new
+                else f"{_n(new, 'other')} {'is' if new == 1 else 'are'} not measured yet, the rest keep their earlier results")
+        return (f"Stopped: {k} of {n_all} trials analyzed; {rest}. Results: "
                 + ", ".join(r.name for r in made) + ".", made, True)
+    if result and all(len(s) and s.attrs.get("n_analysed") == 0 for _, s in result):  # no tracking files in the folder
+        return ("Nothing was measured: no tracking files were found. The earlier results stay as they are. Results: "
+                + ", ".join(r.name for r in made) + ".", made, False)
     if all(s.attrs.get("only") for _, s in result) and n_ok:
         k = sum(int(s.attrs.get("n_analysed", 0)) for _, s in result)
         note = f"Done: {_n(k, 'tadpole')} measured again with your decisions"
@@ -1474,7 +1486,7 @@ def join_run(items: list[JoinItem], free: bool, log, stop: threading.Event, repo
 
 def _join_run(items: list[JoinItem], free: bool, log, stop: threading.Event, report) -> dict:
     from . import joining as J
-    from .frozen import video_froze_at
+    from .video_health import camera_faults
     from .videofind import remember
 
     work, size = {}, {}
@@ -1489,6 +1501,7 @@ def _join_run(items: list[JoinItem], free: bool, log, stop: threading.Event, rep
     times: dict[str, list[float]] = {}
     made, videos, kept, failed, freed = [], [x.joined for x in items if x.joined is not None], [], [], 0
     frozen: list[tuple[str, str]] = []  # (name, when) of the videos whose picture stands still from there on
+    hung: list[tuple[str, float]] = []  # (name, seconds not filmed) of those where the camera hung and came back
     with Progress(report, work) as prog:
         for k, x in enumerate(todo, 1):
             of = f" ({k} of {len(todo)})" if len(todo) > 1 else ""
@@ -1538,7 +1551,14 @@ def _join_run(items: list[JoinItem], free: bool, log, stop: threading.Event, rep
                         kept.append((x.name, str(e)))
                         text, why = "Joined, its pieces are kept" if x.joined is None else "Its pieces are kept", str(e)
                         log(f"  pieces kept: {e}")
-                froze = video_froze_at(x.joined or x.target)
+                froze, holes = camera_faults(x.joined or x.target)
+                if holes and froze is None:
+                    lost = sum(s for _, s in holes)
+                    hung.append((x.name, lost))
+                    at = ", ".join(f"{int(t // 60)}:{int(t % 60):02d}" for t, _ in holes[:6])
+                    log(f"  THE CAMERA HUNG for {lost:.0f} s in all (at {at}): one still image there")
+                    why = " ".join([why.rstrip(".") + "." if why else "", f"The camera hung for {lost:.0f} s in all (at {at}): "
+                                    "that time was not filmed."]).strip()
                 if froze is not None:
                     when = f"{int(froze // 60)}:{int(froze % 60):02d}"
                     frozen.append((x.name, when))
@@ -1568,7 +1588,8 @@ def _join_run(items: list[JoinItem], free: bool, log, stop: threading.Event, rep
                     row(state="fail", text=f"Not joined: {why}", fraction=1)
     learn_speeds(times)
     return {"made": made, "videos": videos, "freed": freed, "kept": kept, "failed": failed,
-            "frozen": frozen, "note": _join_note(made, freed, kept, failed, log, frozen)}
+            "frozen": frozen, "hung": hung,
+            "note": _join_note(made, freed, kept, failed, log, frozen, hung)}
 
 
 def not_analyzed(videos: list[Path], db_dir: Path | None) -> list[Path]:
@@ -1583,7 +1604,8 @@ def not_analyzed(videos: list[Path], db_dir: Path | None) -> list[Path]:
     return [v for v in videos if v.stem.lower() not in known]
 
 
-def _join_note(made: list, freed: float, kept: list, failed: list, log, frozen: list | tuple = ()) -> str:
+def _join_note(made: list, freed: float, kept: list, failed: list, log, frozen: list | tuple = (),
+               hung: list | tuple = ()) -> str:
     out = []
     if made:
         out.append(f"{_n(len(made), 'video')} joined, {'each ' * (len(made) > 1)}exactly the same as its pieces.")
@@ -1597,6 +1619,11 @@ def _join_note(made: list, freed: float, kept: list, failed: list, log, frozen: 
 
     out += [f"The pieces of {names} were kept: {reason}." for names, reason in by_reason(kept)]
     out += [f"Not done: {names} ({reason})." for names, reason in by_reason(failed)]
+    if hung:
+        from .frozen import MAX_LOST_S
+
+        out.append("THE CAMERA HUNG in " + ", ".join(f"{n} ({s:.0f} s)" for n, s in hung) + f" and came back. A trial that "
+                   f"lost more than {MAX_LOST_S:.0f} s between 1:00 and 16:00 is left out of group comparisons.")
     if frozen:
         out.append("THE CAMERA'S PICTURE FROZE in " + ", ".join(f"{n} (at {t})" for n, t in frozen) + ": from there on "
                    "the video shows one still image, so the rest of the test was not filmed. Test "
@@ -1670,7 +1697,7 @@ REPORTS = (
     ("timecourse", "Time course", "Time in the ROI minute by minute over the 15 minutes: naturally mated and LabA IVF "
                                   "tadpoles.", [("Make report", "timecourse", ())], "db_timecourse"),
     ("pertadpole", "All data per tadpole", "Excel files with one row per tadpole and every measure in its own column "
-                                           "(controls, IVF tadpoles, before and after each drug), for your own graphs.",
+                                           "(controls, IVF tadpoles and, for LvD, the social groups), for your own graphs.",
      [("Make files", "pertadpole", ())], "db_pertadpole"),
 )
 WHOLE_TEST = ("repeat", "timecourse", "pertadpole")  # reports that are always made from every trial

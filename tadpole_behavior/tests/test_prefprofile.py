@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from tadpole_behavior import database
 from tadpole_behavior.prefprofile import explain, percentile, profile_reference, profiles_report

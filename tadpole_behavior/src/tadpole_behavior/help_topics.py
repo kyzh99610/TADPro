@@ -22,8 +22,8 @@ GROUPS = [
 TOPICS: list[dict] = [
     # ------------------------------------------------------------------ getting started
     {"id": "what", "group": "start", "title": "What TADPro does", "icon": "home",
-     "summary": "TADPro watches videos of the visual preference test (one tadpole in a dish, a quarter of the dish "
-                "is the stimulus) and measures what a person would score by hand: how much of the trial the tadpole "
+     "summary": "TADPro watches videos of the visual preference test: one tadpole in a dish, with the stimulus under a "
+                "quarter of it. It measures what a person would score by hand: how much of the trial the tadpole "
                 "spent in the stimulus quarter (the ROI), how often it went in, and how it swam.",
      "tips": ["The PI (preference index) is the share of the 15-minute trial spent in the ROI. 0.25 is chance, "
               "because the ROI is a quarter of the dish.",
@@ -82,6 +82,12 @@ TOPICS: list[dict] = [
               "Recordings that were joined before are found by what is in the video, also when the joined video "
               "was moved to another drive. 'Check and delete joined pieces' frees the space of all of them at once.",
               "Check 'Analyze the joined videos right away' to start the analysis when the joining is done.",
+              "From the camera's card: nothing has to be copied first. Type the session's name in 'Session name' (for "
+              "example LabA-IVF559-564_LvD_12-30-24); the tadpoles' names follow from it.",
+              "The camera can hang: the video then shows one still image for a while, or to the end (the GoPro HERO7 "
+              "does this). TADPro looks for every such second in each joined video and says so in its row. The "
+              "analysis does not count them, and a trial that lost more than 20 s in all is left out of group "
+              "comparisons. If you can, test that tadpole again.",
               "You do not have to join before analyzing: the analysis joins a recording's pieces by itself. Joined "
               "videos are easier to keep, watch and share, and their names become the trial names."],
      "more": [("STEPS.join", None)]},
@@ -99,7 +105,7 @@ TOPICS: list[dict] = [
               "preference as soon as it is measured ('to check': some moments need a look). Above them are the "
               "time left and when all of it will be done.",
               "Finding the tadpole is the slow part: about as long as the video (a 17-minute video takes about 20 "
-              "minutes). Measuring takes less than a minute per video.",
+              "minutes). Measuring takes about a minute per video.",
               "You can use the other pages meanwhile: the progress shows next to 'Analyze videos' on the left. "
               "The computer does not go to sleep while TADPro works (the screen may turn off), and TADPro's "
               "button on the taskbar flashes when a long job is done.",
@@ -125,6 +131,11 @@ TOPICS: list[dict] = [
      "tips": ["Each click is saved right away in times_to_check.xlsx in the run's folder.",
               "Not sure? 'Leave out' takes those seconds out of the ROI share instead of guessing.",
               "'Play in VLC' opens the video at that moment.",
+              "TADPro also checks the video itself, once a second and without the tracking model. Seconds in which the "
+              "camera hung (one still image; the GoPro HERO7 does this) are not counted, and a trial that lost more than "
+              "20 s in all is left out of group comparisons. It follows a dish or camera that moved, and lists a light or "
+              "color that changed, and seconds in which no tadpole-like shape lies under the track: look at those in "
+              "the video.",
               "Drag a heading's right edge for a wider or narrower column (double-click: fit); click a heading again "
               "to sort the other way; drag the line between the list and the pictures for a wider list. They are "
               "kept for next time."],
@@ -179,7 +190,7 @@ TOPICS: list[dict] = [
      "steps": ["Open the Results database and its 'Reports' page.",
                "Pick the test (LvD or GvL).",
                "Click 'Open' beside the report you want. Under its name you see when it was made. A report that has "
-               "not been made yet has a 'Make' button, and the round arrow beside 'Open' makes one again.",
+               "not been made yet has a 'Make report' button, and the round arrow beside 'Open' makes one again.",
                "For your own groups: add a column first (for example group = A or B), then use 'Your own "
                "comparison'.",
                "After adding or re-analyzing trials, or typing in information, there is nothing to do: TADPro makes "
@@ -190,7 +201,7 @@ TOPICS: list[dict] = [
               "on a trial does not make a report old: the pages show notes without being made again.",
               "A report open in Excel waits until you close it. If you changed a report's Excel file, your version is "
               "first copied to 'Your edited copies' in the reports folder. To keep the reports as they are, uncheck "
-              "'Keep them up to date by themselves' at the top of 'Reports'.",
+              "'Keep them up to date automatically' at the top of 'Reports'.",
               "'Remake all reports' makes both tests' reports, the time course over the 15 minutes and the 'All "
               "data per tadpole' Excel files (a few minutes; keep working meanwhile). Your own selections stay as "
               "they were made.",
@@ -269,7 +280,7 @@ TOPICS: list[dict] = [
      "summary": "Short answers to what people ask most.",
      "qa": [["How long does an analysis take?",
              "About as long as the videos: finding the tadpole takes about 20 minutes for a 17-minute video, "
-             "measuring about 5 seconds per video. Before a long run TADPro says how long."],
+             "measuring about a minute per video. Before a long run TADPro says how long."],
             ["Can I stop and go on later?",
              "Yes. 'Stop' keeps the videos that are finished. 'Continue' (or analyzing the same videos again) goes on where "
              "it stopped."],

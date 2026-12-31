@@ -149,7 +149,7 @@ def summary(db_dir=None) -> dict:
     old = [f"{s['test']} {s['name']}" for s in st if s["state"] == "old"]
     unknown = [f"{s['test']} {s['name']}" for s in st if s["state"] == "unknown"]
     if not st:
-        msg = "No reports yet. 'Remake all reports' makes the whole standing set."
+        msg = "No reports yet. 'Remake all reports' makes all of them."
     elif not old and not unknown:
         msg = f"All {len(st)} reports are up to date with the database."
     else:
@@ -255,7 +255,7 @@ def make_room(folder: Path, db_dir=None) -> None:
     changes are kept (keep_edited)."""
     busy = in_use(folder)
     if busy:
-        raise InUse(f"{', '.join(busy)} is open in another program (Excel?)")
+        raise InUse(f"{', '.join(busy)} {'is' if len(busy) == 1 else 'are'} open in another program (Excel?)")
     keep_edited(folder, db_dir)
     aside = _base(db_dir).parent / EARLIER / folder.parent.name / folder.name
     shutil.rmtree(aside, ignore_errors=True)

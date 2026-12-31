@@ -24,7 +24,7 @@ TADPro turns videos of single Xenopus tadpoles in the visual preference test int
 Everything runs on this computer: nothing is sent anywhere.
 
 THE EVERYDAY WAY
-  1. Join video pieces (first, when the camera saved a recording in pieces): a GoPro cuts each recording into 2 or 3 pieces. This tab joins them into one video per tadpole, with the tadpole's name, the test the video shows (and its drug and trial tags), compares the joined video with its pieces, and deletes the pieces to free the space (uncheck that to keep them). Then analyze the joined videos: the trial names, the trial numbers and the check for changes in the picture all come from one named video per tadpole (the analysis can read pieces too, but then it takes the names from the folder name and skips that check).
+  1. Join video pieces (first, when the camera saved a recording in pieces): a GoPro cuts each recording into 2 or 3 pieces. This tab joins them into one video per tadpole, with the tadpole's name, the test the video shows (and its drug and trial tags), compares the joined video with its pieces, and deletes the pieces to free the space (uncheck that to keep them). Then analyze the joined videos: each trial gets its name and its number from the name of its video. (The analysis can read the pieces too. It then takes the names from the folder's name and cannot measure the body length to the tail fin tip.)
   2. Analyze videos: choose a video or a folder of videos and click "Analyze videos". TADPro recognizes the test (light/dark or green/light), finds the tadpole in every frame and opens a results page. Each run gets its own folder.
   3. Results database: every analyzed trial is collected there by itself. 'The trials' page lists them; the 'Reports' page has the reports, which TADPro keeps up to date: social groups, IVF vs naturally mated, drug before vs after, day 1 vs day 2, age, and your own comparisons. Each report is a web page plus an Excel file with one row per tadpole, ready for graphs (Igor Pro, Prism, Excel).
 
@@ -44,7 +44,7 @@ ANALYZE VIDEOS - THE EASY WAY
 You need: the trial videos (on this computer or a connected drive). Nothing else.
 
 HOW
-  1. Your videos: click "Folder..." and pick the folder with the trial videos (or "File..." for one video). Every video in the folder is analyzed. GoPro recordings split into parts (GH01..., GH02...) are joined automatically; when a recording's joined video is in the same folder too, its parts are left out.
+  1. Your videos: click "Choose a folder..." and pick the folder with the trial videos, or "Choose a video..." for one video (you can also drop them on the box; in the classic window: "Folder..." and "File..."). Every video in the folder is analyzed. GoPro recordings split into parts (GH01..., GH02...) are joined automatically; when a recording's joined video is in the same folder too, its parts are left out.
   2. Dish inside diameter: leave 138 for the lab's standard dish. It only turns distances into millimeters; time in the ROI does not depend on it.
   3. Put the results in: leave it empty to use the "results" folder of this project, or choose any folder (e.g. on the lab drive). Inside it the app makes one folder per run, named by date, test and videos, e.g. "2024-11-19 LvD - LabA-Tad476-478_11-2-24". A folder of videos with both tests gives one folder per test. Nothing is ever written into your video folder.
   4. Click "Analyze videos". If it will take long, the app tells you how long first.
@@ -52,14 +52,14 @@ HOW
 WHAT HAPPENS
   - First the app looks at each video's dish to tell the test (light/dark or green/light) and picks the tracking model checked for that test.
   - Step 1, finding the tadpole: the app finds the tadpole's eyes, gut and tail in every frame of every video. This is the slow part: about as long as the video itself (a 17-minute video takes about 20 minutes). The page has a row with its own bar for each video, and above them one bar for all of it, about how long it still takes and when it will be done (an estimate at first, then from the real speed of this computer). You can use the computer meanwhile; keep the video drive connected. Videos already tracked in this place (in an earlier run folder) are not tracked again: their tracking and your decisions on unsure times are taken over, so if you stop, the next run continues where it stopped.
-  - Step 2, measuring: less than a minute per video. As soon as a video is measured, its row shows the PI and the preference, and "to check" when some moments need a look. It finds the dish and the stimulus quarter by itself, and analyzes 1:00 to 16:00 of each video (the lab protocol, 15 minutes, like the hand scoring).
+  - Step 2, measuring: about a minute per video. As soon as a video is measured, its row shows the PI and the preference, and "to check" when some moments need a look. It finds the dish and the stimulus quarter by itself, and analyzes 1:00 to 16:00 of each video (the lab protocol, 15 minutes, like the hand scoring).
   - One trial filmed differently (e.g. the tadpole was put into the dish late): put a small text file named <video name>.window.yaml next to its video, with the lines  start_s: 153  and  end_s: 1053  (video time in seconds: here 2:33 to 17:33) and  why: put in at 1:33. That trial is then measured over its own window, and its report says so (the row is yellow, with the reason). The other trials keep 1:00 to 16:00.
   - When it is done, the results page opens and the trials are added to the Results database.
 
 THE RESULTS
   - Results page (overview.html): one row per video with the main numbers. Rows in YELLOW need a look (the "Check?" column says why). Click a video's name to see its full report with pictures of where the tadpole swam.
   - Results in Excel (results.xlsx): the same table, plus every other number and a minute-by-minute sheet. The first sheet explains every column. Rest the mouse on a column heading to see what it means.
-  - The key number is the preference index (PI): total time spent in the ROI / total trial time, as in hand scoring (Udoh et al. 2023; Barrus et al. 2026). Chance = 0.25, because the ROI is one quadrant (25%) of the test dish; above = preference, below = avoidance.
+  - The key number is the preference index (PI): time spent in the ROI / trial time, as in hand scoring; seconds in which its place is not known are left out (Udoh et al. 2023; Barrus et al. 2026). Chance = 0.25, because the ROI is one quadrant (25%) of the test dish; above = preference, below = avoidance.
   - Swimming bouts: one bout = from entering the ROI to exiting it; the mean bout duration = time in the ROI / number of bouts (Hunt et al. 2020).
   - Each trial's report (click its name) says which test it is and which measures that test does not make. In light/dark the tadpole cannot be seen over the dark, so circling and exploration of the whole dish, and movement inside the dark, are left out rather than shown as 0.
   - The "Results" box lists this run and the earlier runs in the same place, newest first; the buttons open the one chosen.
@@ -69,18 +69,20 @@ CHECKING THE TIMES THE COMPUTER WAS UNSURE ABOUT
   - The column "Unsure (s)" says how many seconds of each video the computer had to guess (for example it lost the tadpole against the wall, or the tadpole lay across the edge of the ROI). Each of these stretches is listed with its video time.
   - "Resting unseen" stretches: the tadpole was not detected but was found again at the same spot facing the same way, so the computer counted it as resting there (often nose against the wall). Check that it did not leave and come back.
   - "Out of sight after lying at the edge" stretches (light/dark): it lay still at the light's edge for 10 s or more, then went out of sight for 30 s or more without swimming away. The computer counts that as dark, but the tadpole may stay lying at the edge, where a person may score it differently. Check where its head was.
-  - "Tracking held on one spot" stretches: the track sat at one place for a minute or more in all, and there it was beyond the dish wall, or low-confidence and strongly bent, or it kept coming back to that exact spot (100 times or more). That is a mark on the dish rim holding the track, not the tadpole: in light/dark the mark is picked up whenever the real tadpole is in the dark, so the ROI share and the swimming bouts come out wrong. These frames are counted as the tadpole out of sight (light/dark: dark) automatically (setting cleaning.drop_stuck_spots); the stretches are still listed so you can check them. A real tadpole resting at such a spot is kept: a mark sits still to a fraction of a pixel, but a resting tadpole's tail still moves, so a stretch where the tail end moves and the detection is confident counts as the tadpole. The summary columns qc_stuck_spot_s and qc_stuck_frames_dropped_s give the seconds held and corrected, and the report says so.
-  - A mark that holds the track but slips past that rule (inside the dish, or confident enough, or held without coming back) shows on the heatmap as a hot spot where the tadpole cannot be, often while the light quarter is empty on the video. Once checked on the video, write it into the trial's checked layout (<trial>.arena.yaml in the layouts folder) under look_alikes, with its x, y, a radius in pixels and a note: every detection there is then treated as the tadpole out of sight, like the stuck spots.
-  - Marks are also looked for in the video by itself (setting cleaning.check_spots_in_video). Every spot where the track sat for 10 s or more in all is compared with the same place while the tadpole swims elsewhere (3 BL or more away): a mark is fixed to the dish and looks the same either way, a tadpole is gone once it leaves. A spot that looks the same (Q under 2) is a look-alike: its frames are treated as the tadpole out of sight and listed as "Tracking held on one spot". The summary columns qc_video_spots_checked and qc_video_lookalike_s say how many spots were checked and how many seconds were a look-alike; <trial>.video_spot_check.csv in the trial's folder lists each spot.
+  - "Tracking held on one spot" stretches: the track sat at one place for a minute or more in all. There it was beyond the dish wall, or low-confidence and strongly bent, or it came back to that exact spot 100 times or more. That is a mark on the dish rim holding the track, not the tadpole: in light/dark the mark is picked up whenever the real tadpole is in the dark, so the ROI share and the swimming bouts come out wrong. These frames are counted as the tadpole out of sight (light/dark: dark) automatically (setting cleaning.drop_stuck_spots); the stretches are still listed so you can check them. A real tadpole resting at such a spot is kept. A mark sits still to a fraction of a pixel, but a resting tadpole's tail still moves. So a stretch where the tail end moves and the detection is confident counts as the tadpole. The summary columns qc_stuck_spot_s and qc_stuck_frames_dropped_s give the seconds held and corrected, and the report says so.
+  - A mark that holds the track but slips past that rule (inside the dish, or confident enough, or held without coming back) shows on the heatmap as a hot spot where the tadpole cannot be, often while the light quarter is empty on the video. Once checked on the video, write it into the trial's checked layout (<trial>.arena.yaml in the layouts folder) under look_alikes, with its x, y, a radius in pixels and a note. Every detection there is then treated as the tadpole out of sight, like the stuck spots.
+  - Marks are also looked for in the video by itself (setting cleaning.check_spots_in_video). Every spot where the track sat for 10 s or more in all is compared with the same place while the tadpole swims elsewhere (3 BL or more away). A mark is fixed to the dish and looks the same either way; a tadpole is gone once it leaves. A spot that looks the same (Q under 2) is a look-alike: its frames are treated as the tadpole out of sight and listed as "Tracking held on one spot". The summary columns qc_video_spots_checked and qc_video_lookalike_s say how many spots were checked and how many seconds were a look-alike; <trial>.video_spot_check.csv in the trial's folder lists each spot.
   - "Short detection out of nowhere, not the tadpole" stretches (cleaning.check_islands_in_video): a short burst of detections (10 s or less, with the tadpole unseen just before and after) that does not move and where the video looks the same as when the tadpole is elsewhere. That is a mark picked up while the tadpole was out of sight. It is treated as not seen. A burst that moves is always kept: very pale tadpoles are seen in short moving bursts. Columns qc_islands_checked, qc_island_lookalikes, qc_island_lookalike_s; <trial>.island_check.csv lists every burst checked.
-  - "Jumped to a mark for a moment, not the tadpole" stretches (cleaning.drop_jump_bursts): a burst of 0.5 s or less that the track jumped to or from faster than a tadpole can swim (1.5 body lengths or more within a frame or two), that did not move, and that the track did not jump back from to where it left (those were already dropped as short excursions). Typical causes: a speck, bump or droplet in the rim, the equipment beside the dish seen through it, a speck in the water, drifting bubbles. A head dip or a fast swim is followed frame by frame and never jumps; short visits out of nowhere (unseen before and after) are not touched. Columns qc_jump_bursts_checked, qc_jump_bursts_dropped, qc_jump_burst_s.
+  - "Jumped to a mark for a moment, not the tadpole" stretches (cleaning.drop_jump_bursts): a still burst of 0.5 s or less that the track jumped to or from faster than a tadpole can swim (1.5 body lengths or more within a frame or two). A burst from which the track jumps back to where it left is dropped earlier, as a short excursion. Typical causes: a speck, bump or droplet in the rim, the equipment beside the dish seen through it, a speck in the water, drifting bubbles. A head dip or a fast swim is followed frame by frame and never jumps; short visits out of nowhere (unseen before and after) are not touched. Columns qc_jump_bursts_checked, qc_jump_bursts_dropped, qc_jump_burst_s.
   - "Too small to be the tadpole (a speck?)" stretches (cleaning.drop_small_lookalikes): detections whose eye distance and length are under 0.6x the tadpole's own, at low confidence, that the track jumped to and away from faster than a tadpole can swim, and that did not move. That is a speck or a bubble picked up while the tadpole was out of sight (e.g. water bubbles drifting near the middle of the dish). It is treated as not seen. Columns qc_small_lookalikes, qc_small_lookalike_s; <trial>.small_check.csv lists every stretch with small detections.
   - "Odd body shape (a look-alike?)" stretches (morphology.py): for a second or more, almost every detection had two of these three far from the tadpole's own usual values (under 0.6x or over 1.5x): the distance between the eyes, eyes to gut, eyes to gut to tail tip. That is a detection that does not look like this tadpole: a mark, its mirror image, a detection mixed between the tadpole and a mark, or the tadpole seen side-on. Stretches less than 5 s apart are one row. Check the video; if the tadpole was elsewhere, decide where. Per frame (frames.csv): head_len_rel, body_path_rel (with eye_sep_rel) and shape_odd.
+  - Light/dark, lost at the wall for a moment (cleaning.check_light_gaps_in_video): a tadpole swimming along the wall near the border can be lost against the dark rim for less than a second. That used to count as a trip into the dark, and split one swimming bout into two. Now every such moment of up to 5 s is looked at in the video: if the tadpole's body shows in the light all along, the time counts as light and the bout goes on. Real quick trips stay trips (qc_wall_gaps_checked, qc_wall_gaps_light_s).
   - Resting unseen in the video (cleaning.check_rest_in_video): when the model loses a tadpole that was lying still (its head stayed put for a second before it was lost, or after it is found again), the video is looked at once a second at that spot. While the tadpole still shows there and nothing has changed, it is resting unseen: those seconds count as still (speed 0) in Time still, Time swimming, Average speed and Swim starts per minute. Positions are not filled in, so the heatmap, path and distance are unchanged. Where the analysis had left such a stretch out of the ROI share (lost, no zone), it gets the zone of the spot where the tadpole lies (cleaning.rest_gives_zone). Stretches you decided to leave out stay out, and so does time the analysis puts in the dark of the light/dark test (the movement measures there cover the light only; the spot can lie right on the border with the tadpole just past it in the dark). Columns rest_unseen_s and qc_rest_stretches_checked; <trial>.rest_check.csv lists every stretch looked at.
   - Unseen stretches filled from the video (cleaning.fill_from_video): where the model loses the tadpole for up to 10 s, the program looks at those frames itself. It takes away the empty dish (the middle of frames 2-12 s around, where the tadpole has swum elsewhere) so the tadpole shows as a dark shape, and follows that shape forward from the last sighting and backward from the next one. A frame is filled only where both directions found the same shape, so a reflection or a mark cannot lead it astray. The head is put on the shape the way this video's own seen frames show, facing the way it swims (or, while slow, the way it last faced). Why: along the rim over the green the model can miss whole crossings, which were then left out of the ROI share. It does not look further past the dish edge than the model ever puts the tadpole there, so the tadpole's reflection in the wall (a second dark shape just outside it) is not followed. Tested on crossings the model did see, blanked out. Not in light/dark tests (the tadpole cannot be seen over the dark). Filled frames have no eyes or tail, so tail measures and the straddle rule skip them.
   - Two detections per frame (the app's default): the tracking keeps the model's two best guesses in each frame. The first is always the track; the second is used only where the first sits on a look-alike and the second lies away from it, which is then the real tadpole (qc_second_detection_s: seconds that took the second detection).
-  - "Something large changed in the picture" stretches: more than 3% of the picture changed during the analyzed part (hands putting the tadpole in late, the whiteboard held up, the dish nudged, the room lights switched on), while a tadpole changes only about 0.2% of it. Nothing is changed in the numbers: look at the video and decide. Columns qc_scene_changes and qc_scene_changed_s (setting scene_check). Needs one named video per tadpole (not GoPro pieces).
-  - Click "Check unsure times". A window shows each stretch with four pictures of the dish (just before, start, middle, just after; the ROI outlined in yellow). Click what the tadpole's head was doing: "in the ROI", "outside the ROI", or "leave out" if you cannot tell. Keys 1, 2, 3 do the same; the arrow keys move between stretches. Start with the longest ones - they change the result the most.
+  - "Something large changed in the picture" stretches: more than 3% of the picture changed during the analyzed part (hands putting the tadpole in late, the whiteboard held up, the dish nudged, the room lights switched on), while a tadpole changes only about 0.2% of it. Nothing is changed in the numbers: look at the video and decide. Columns qc_scene_changes and qc_scene_changed_s (setting scene_check).
+  - The video itself is checked too, once a second and without the tracking model. "Not filmed: the camera hung": the camera wrote one still image for a while (the GoPro HERO7 does this). That time counts in no zone and in no movement measure, and a trial that lost more than 20 s in all is left out of group comparisons. "The dish or the camera moved": by more than 1.5 mm. The dish outline and the ROI are moved along where the move could be measured; if not, the trial is marked. "The light or the color changed": the tadpole was shown something else from then on. "The track is not on a tadpole-like shape": nothing like a tadpole lies under the track there. "Two tadpole-like shapes at once" and "A tadpole-like shape the tracking missed": look which one is the tadpole. The last four change no number: look at the video and decide.
+  - Click "Check unsure times". A window shows each stretch with four zoomed pictures (just before, start, middle, just after; the ROI outlined in yellow) and one of the whole dish. Click what the tadpole's head was doing: "in the ROI", "outside the ROI", or "leave out" if you cannot tell. Keys 1, 2, 3 do the same, and 0 keeps the computer's result; the arrow keys move between stretches. Start with the longest ones - they change the result the most.
   - Then click "Use my decisions": the tadpoles with new decisions are measured again with them (the tracking is not repeated, and the others keep their results). It says before it starts which tadpoles those are and about how long it takes. The report says how many seconds were decided by a person.
   - Your decisions are saved in times_to_check.xlsx in the results folder (you can also fill it in by hand in Excel) and are kept when you analyze again.
   - The list of stretches: drag a heading's right edge for a wider or narrower column (double-click: fit), click a heading again to sort the other way, and drag the line between the list and the pictures for a wider list. The program keeps these for next time.
@@ -96,9 +98,9 @@ Every trial analyzed with "Analyze videos" is added here by itself (analyzing a 
 
 PAGE 1: THE TRIALS
   - One row per trial: the test (LvD = light vs dark, GvL = green vs light), the PI, the preference class, the swimming bouts, the mean bout duration, and what is known about the trial (social group, mating, drug, tadpole number, date...).
-  - Double-click a row to open that trial's results page. Click a column heading to sort by it. Use "Show" and "Find" to narrow the list.
+  - Double-click a row to open that trial's results page. Click a column heading to sort by it. Use the LvD / GvL buttons and the search box to narrow the list (in the classic window: "Show" and "Find").
   - The columns are yours to set: drag a heading to move its column, drag its right edge to make it wider or narrower (double-click the edge: as wide as its contents), right-click a heading to sort, fit or hide it. "Columns..." makes any measure a column (every number of the results, in groups, each with what it means); "Column set" above the table has ready-made sets (preference in detail, swimming, body size, all report measures). The table keeps your columns and widths for next time.
-  - The summary row at the bottom gives each measure's mean ± SEM and its lowest - highest value, for the trials shown (narrow them with LvD / GvL and the search box) or for the selected ones when several are selected; hover a cell for n, SD and median. "Compare selected" puts 2 to 8 selected trials side by side, every measure in a row with the highest and lowest marked. "Hide panel" gives the table the whole width; drag the panel's edge for a wider panel, and the line under the table for a taller table.
+  - The summary row at the bottom gives each measure's mean ± SEM and its lowest - highest value, for the trials shown (narrow them with LvD / GvL and the search box) or for the selected ones when several are selected. Hover a cell for n, SD and median. "Compare selected" puts 2 to 8 selected trials side by side, every measure in a row with the highest and lowest marked. "Hide panel" gives the table the whole width; drag the panel's edge for a wider panel, and the line under the table for a taller table.
   - Most information is read from the trial's name by itself (tadpole number, date, drug and before/after, Ind/sparse/dense, IVF, trial number). When a tadpole was tested more than once in a test, a test whose name gives no trial number gets it from the recording dates (e.g. tad331_lvd_11-20-23 is Trial 1 before tad331_lvd-trial2_11-21-23); tests before and after a drug are labeled by the drug instead. A number in the name, in the trial sheet or typed by you always counts first. The social groups can also come from the lab's scoring workbook ("Read social groups from the scoring workbook").
   - To add your own (for example clutch = 3, or group = control), select trials and click "Add information to the selected trials", or "Edit all of it in Excel" to fill in a sheet, then "Read it back from Excel". What you type is never overwritten by a later analysis.
   - To leave a trial out of every report (a bad recording, for example), give it exclude = yes.
@@ -107,7 +109,7 @@ PAGE 1: THE TRIALS
 THE PREFERENCE CLASSES (FIXED)
   - Light vs dark: extreme avoider PI 0.07 or less; avoider below 0.20; indifferent 0.20 to 0.30; preferrer above 0.30; extreme preferrer 0.78 or more.
   - Green vs light: the same, but extreme avoider 0.06 or less and extreme preferrer 0.61 or more.
-  - Indifferent is the same in both tests: the ROI is a quarter of the dish, so 0.25 is what a tadpole gets by chance whatever the stimulus, and 0.05 either side allows for the program's measurement error. Inside it, a tadpole cannot be told from chance.
+  - Indifferent is the same in both tests: the ROI is a quarter of the dish, so 0.25 is what a tadpole gets by chance whatever the stimulus. The 0.05 either side allows for the program's measurement error. Inside it, a tadpole cannot be told from chance.
   - The extremes differ by test because they say what is unusual among normal tadpoles, and the green preference is weaker than the light one. They are those of Barrus et al. 2026. Being extreme is a result, never a reason to leave a tadpole out.
   - The limits are fixed numbers: adding tadpoles never changes anyone's class.
 
@@ -119,10 +121,12 @@ PAGE 2: REPORTS
   - Age: whether the age at testing goes with the behavior.
   - What goes with the preference: in the control tadpoles only (untreated, naturally mated, first test), which measures and which trial information go with a high or low PI.
   - Each tadpole: every tadpole (controls, IVF, after a drug) read against the control tadpoles, one at a time: how its PI is made (many visits, long visits, few or short visits) and which of its behaviors lean like those of preferring or avoiding tadpoles. Tadpoles whose behavior does not fit their PI are listed first, to look at on the video. The same profile is on each trial's own results page.
+  - Time course: time in the ROI minute by minute over the 15 minutes, for the naturally mated and the LabA IVF tadpoles.
+  - All data per tadpole: Excel files with one row per tadpole and every measure in its own column (controls, IVF tadpoles and, for LvD, the social groups), for your own graphs.
   - Your own comparison: choose any column, for example drug_phase or a column you added. If the same tadpoles are in every group, choose "tadpole" under "pair them by".
   - Controls are always untreated, naturally mated tadpoles at their first test. Treated and IVF tadpoles appear only in their own comparisons, and every report shows where each tadpole falls among the controls.
   - Up to date? TADPro notes which database each report was made from. The top of this page, the Home page and the 'Reports - start here' page (its 'Up to date?' column) say which reports were made before the database last changed: trials added, taken out or re-analyzed, or information typed in. A note on a trial does not count: report pages show notes without being made again.
-  - The reports keep themselves up to date: after an analysis, or when you change the database, TADPro makes the reports that are out of date again in the background (about a minute and a half for all of them; keep working, or close the app: they are finished anyway). The earlier report stays in place until the new one is ready. A report open in Excel waits until you close it. If you changed a report's Excel file or put a file of your own in its folder, that file is first copied to "Your edited copies" in the reports folder. To switch this off, uncheck "Keep them up to date by themselves".
+  - The reports keep themselves up to date: after an analysis, or when you change the database, TADPro makes the reports that are out of date again in the background. That takes a few minutes for all of them. Keep working, or close the app: they are finished anyway. The earlier report stays in place until the new one is ready. A report open in Excel waits until you close it. If you changed a report's Excel file or put a file of your own in its folder, that file is first copied to "Your edited copies" in the reports folder. To switch this off, uncheck "Keep them up to date automatically".
   - Remake all reports: makes every standing report again from the database as it is now, for both tests, with the time course over the 15 minutes and the 'All data per tadpole' Excel files. It takes a few minutes and you can keep working. A report the data cannot make yet (for example no IVF tadpoles given pCPA) is listed and the others are made. A report open in Excel cannot be replaced: it is left as it was, close it and remake. Reports on trials you selected are left as they were made. From the command line: tadpole db reports (which are up to date) and tadpole db remake-reports.
 
 WHAT IS IN A REPORT
@@ -131,8 +135,8 @@ WHAT IS IN A REPORT
   - How much the tadpoles within a group differ from each other (CV), compared between groups.
   - Each tadpole: pick one and its dots light up in every graph, with its own profile.
   - The Excel file: a "Read me" sheet explaining each sheet, then one sheet per group with one row per tadpole and one column per behavior.
-  - The tables in the report pages work like the database table: click a heading to sort (again: the other way; a third time: back to the order it came in), drag its right edge for a wider or narrower column (double-click: as wide as its contents), right-click it to fit or hide a column or to copy the table for Excel. Click a row to mark it, to follow it across a wide table; a wide table scrolls sideways with its first column in view. Longer tables have "Find in this table" (only the rows with every word typed) and "Copy for Excel" above them. A trial's report has "Find a measure" and "Go to..." in the bottom right corner. The page remembers your changes; "Undo changes" puts the table back.
-  - The Excel files: a filter button on every heading (sort or filter by any column), the heading row and the first column stay in view, numbers have tidy decimals (the cell keeps the full value), the PI columns have a bar from 0 to 1 in each cell, and resting the mouse on a heading shows what it means.""",
+  - The tables in the report pages work like the database table. Click a heading to sort (again: the other way; a third time: back to the order it came in). Drag its right edge for a wider or narrower column (double-click: as wide as its contents). Right-click it to fit or hide a column or to copy the table for Excel. Click a row to mark it, to follow it across a wide table; a wide table scrolls sideways with its first column in view. Longer tables have "Find in this table" (only the rows with every word typed) and "Copy for Excel" above them. A trial's report has "Find a measure" and "Go to..." in the bottom right corner. The page remembers your changes; "Undo changes" puts the table back.
+  - The Excel files: every heading has a filter button (sort or filter by any column), and the heading row and the first column stay in view. Numbers have tidy decimals (the cell keeps the full value), the PI columns have a bar from 0 to 1 in each cell, and resting the mouse on a heading shows what it means.""",
 
     "label": """\
 STEP 1 - LABEL FRAMES IN SLEAP
@@ -209,16 +213,17 @@ tracking\\runs\\<name>_centroid and tracking\\runs\\<name>_centered_instance."""
     "join": """\
 JOIN VIDEO PIECES: one video per trial
 Why: a GoPro cuts a long recording into pieces of about 4 GB (GX012121, GX022121, GX032121 = pieces 1, 2, 3 of recording 2121). A 17-18 minute trial is usually 2 or 3 pieces. This joins the pieces of each recording into one video with the trial's name, compares it with them, and then deletes the pieces, so that each recording is on the drive once and not twice.
-  Step 1. Open a session. The list shows every folder with camera pieces next to the sessions you opened before, and the camera's card while it is connected: how many recordings, how big they are, and whether they are joined already. "Choose folder..." (or dropping a folder on the page) opens any other one.
+  Step 1. Open a session. The list shows every folder with camera pieces next to the sessions you opened before, and the camera's card while it is connected: how many recordings, how big they are, and whether they are joined already. "Choose folder..." (or dropping a folder on the page) opens any other one. The recordings on the camera's card are joined straight from it, nothing has to be copied first: type the session's name (e.g. LabA-IVF559-564_LvD_12-30-24) in "Session name" in step 2, and the tadpoles' names follow from it.
   Step 2. Each recording shows its whiteboard (click it to see it larger, and to choose another moment of the board; the round arrow turns it) and a suggested name. The tadpole's number comes from the folder name (LabA-IVF499-503_LvD_11-24-24 gives LabAIVF_499_LvD_11-24-24, LabAIVF_500_..., and so on). The test, LvD or GvL, is what the dish in the video shows, so a session with both tests is named right (LabA-IVF549-554_GvL+LvD_12-22-24 gives LabAIVF_549_GvL_12-22-24, LabAIVF_550_LvD_12-22-24, ...). What the folder name says about a drug or the test number is kept in every name, written the way the results database reads it (LabA-IVF529-532_LvD_preFLX_11-30-24 gives LabAIVF_529_LvD_preFLX_11-30-24; also postFLX, prepCPA, postpCPA, Trial2), so that each trial is filed as before or after its drug. Compare every name with the number on its whiteboard and type a correction if needed. If a tadpole has no recording in the folder (taken out), the next names skip its number by themselves when the camera's recording numbers skip too; an orange note says so.
-  Step 3. Check where the joined videos go (the session's own folder, or click "Change...") and click "Join ... videos". Each recording is copied as it is: no quality is lost. Before a joined video gets its name, it is compared with its pieces packet by packet (every bit of video and sound, in order): a video that is not exactly its pieces is not kept, and the page says why.
+  Step 3. Check where the joined videos go (the session's own folder; for the camera's card, a new folder beside the sessions joined before; or click "Change...") and click "Join ... videos". Each recording is copied as it is: no quality is lost. Before a joined video gets its name, it is compared with its pieces packet by packet (every bit of video and sound, in order): a video that is not exactly its pieces is not kept, and the page says why.
   - Deleting the pieces: this is checked at first; uncheck "Delete the camera pieces" to keep them (the joined videos then go to the project's joined_videos folder). A recording's pieces are deleted only after its joined video was compared with them and is exactly the same. They stay when anything differs, when a piece was changed meanwhile or is open in another program. Deleted pieces do not go to the Recycle Bin, and the joined video is then the only copy, unless you have another (the camera's card, a backup). Pieces on the camera's card and single pieces (a recording that was stopped early) are never deleted. The camera's own motion-sensor data, which only the pieces hold, goes with them; TADPro does not use it.
   - Recordings joined before: they are found by what is in the video, also when the joined video has another name or is on another drive. Then only the pieces are left to compare and delete: "Check and delete joined pieces" under the list does it for all sessions at once.
   - Trials that were analyzed from their pieces keep working: TADPro remembers which joined video holds each deleted piece, for "Check unsure times" and for measuring again.
   - Room on the drive: when the pieces are deleted, joining needs room for one recording at a time (about 8-10 GB); when they are kept, for all of them.
   - "Analyze the joined videos right away" starts the analysis when the joining is done (or after the analysis that is running). Videos whose trial is in the results database already are left out.
   - You do not have to join before analyzing: the analysis joins a recording's pieces by itself. Joined videos are simply easier to keep, watch and share.
-  - Dates: each joined video gets the day it was filmed, so Windows shows the right "Media created" date. If the camera's own clock is wrong (Windows shows the GoPro pieces as filmed in 2016 or 2017), the date in the video's name is used instead; for a camera whose clock error is known (CLOCK_ERRORS in joining.py), the time of day is corrected too. Set the camera's clock to stop this: connect it once to the GoPro Quik app, or set Date & Time in the camera's Preferences. The analysis never uses the camera's clock: a trial's date always comes from its name.
+  - The camera can hang: the video then shows one still image for a while, or to the end (the GoPro HERO7 does this). TADPro looks for every such second in each joined video, up to 16:00, and says so in the video's row. The analysis finds them too and does not count them. A trial that lost more than 20 s in all, or whose picture stayed frozen to the end, is left out of group comparisons. If you can, test that tadpole again.
+  - Dates: each joined video gets the day it was filmed, so Windows shows the right "Media created" date. If the camera's own clock is wrong (Windows shows the GoPro pieces as filmed in 2016 or 2017), the date in the video's name is used instead. For a camera whose clock error is known (CLOCK_ERRORS in joining.py), the time of day is corrected too. Set the camera's clock to stop this: connect it once to the GoPro Quik app, or set Date & Time in the camera's Preferences. The analysis never uses the camera's clock: a trial's date always comes from its name.
 """,
     "track": """\
 STEP 3 - TRACK YOUR VIDEOS
@@ -226,7 +231,7 @@ STEP 3 - TRACK YOUR VIDEOS
 Goal: run a trained model on trial videos. Each video gives a <video>.predictions.slp file with the eye, gut and tail positions in every frame.
 
 HOW
-  1. Videos: pick ONE video, or a FOLDER (every .mp4 / .avi / .mov in it is tracked).
+  1. Videos: pick ONE video, or a FOLDER (every .mp4, .avi, .mov, .mkv or .m4v in it is tracked).
   2. Model: leave "automatic (best for each test)": the app looks at each video's dish and uses the model that tracking\\runs\\recommended_model.txt names for that test. The newest model is not always the best.
   3. Output folder: where predictions go (default: results\\<video folder name>\\tracking in the project folder, never inside the video folder).
   4. Click "Start tracking". Videos that were already tracked are skipped (uncheck the box to redo them).
@@ -248,7 +253,7 @@ Goal: tell the analysis where the dish wall is (for thigmotaxis and mm units) an
 AUTOMATIC
   1. Pick a video and enter the dish's inner diameter in mm (the lab's 14 cm dishes are 138 mm inside, the value filled in; measure the inside at the water line for exact mm values).
   2. Click "Detect automatically". After ~10 s the picture shows the RED CIRCLE (inner wall of the dish = the swimmable area) and the COLORED ZONES with their share of the dish (e.g. light 25%).
-  - The automatic result is checked: if the ROI is far from a quarter of the dish (outside 22-32%), the quarter's corner lies more than 0.15 r from the dish center, or the dish wall does not lie on the circle, the circle was probably fitted to the light quarter's wall only (too small) or ran past the dish (too big). The program then fits the circle to the inner wall again, starting from the quarter's corner (the dish is placed centered on it), and keeps the result that looks right; the notes say "re-fitted". For stimuli that are not a quarter, turn it off (setting arena_check: false; command line: tadpole arena --no-check).
+  - The automatic result is checked. It is doubted when the ROI is far from a quarter of the dish (outside 22-32%), when the quarter's corner lies more than 0.15 dish radii from the dish center, or when the dish wall does not lie on the circle. Then the circle was probably fitted to the light quarter's wall only (too small) or ran past the dish (too big). The program then fits the circle to the inner wall again, starting from the quarter's corner (the dish is placed centered on it), and keeps the result that looks right; the notes say "re-fitted". For stimuli that are not a quarter, turn it off (setting arena_check: false; command line: tadpole arena --no-check).
   3. If it looks right, you are done: the layout is saved next to the video as <video>.arena.yaml, and the Analyze step uses it automatically. If the video folder is read-only (e.g. a lab drive), the message line says "NOT SAVED" and suggests results\\layouts in the project folder instead: click "Save layout", then choose that folder as "Layouts folder" on the Analyze tab.
 
 DRAW IT YOURSELF (if the automatic result is wrong)
@@ -272,22 +277,22 @@ HOW
   2. (Easier: the "Analyze videos" tab does tracking and analysis in one go, with the lab protocol. This tab is for predictions you already have, other settings, or a trial sheet.)
   3. Protocol: leave "Lab protocol" (analyzes 1:00 to 16:00 of the video = exactly 15 min, like the hand scoring; 138 mm dish; the head decides whether the tadpole is in the ROI). "Whole video" analyzes everything with general settings. For your own settings: click "New settings from preset...", edit the file that opens in Notepad (every setting is explained in it), save, and choose it as the settings file; the protocol then switches to "My settings file".
   4. Trial information (optional but very useful): click "Create trial sheet..." - a CSV with one row per trial opens. Fill in assay, condition, stage, clutch, clock time, ROI position, animal ID... These columns are copied into the results table so you can sort and compare groups.
-  5. Advanced options (check "Show advanced options"; normally not needed): "Videos folder" if a video is not found by itself after it was moved (they are used to find the dish and zones and for the pictures in the reports); "Layouts folder" for dish/zone layouts saved by hand somewhere else (layouts saved in step 4 next to the videos are used automatically); "One layout for all" forces a single layout file; "Reuse dish circle from" copies only the dish circle (dark videos, see step 4).
+  5. Advanced options (check "Show advanced options"; normally not needed). "Videos folder": where to look for a video that was moved and is not found by itself (the videos are used to find the dish and zones and for the pictures in the reports). "Layouts folder": dish/zone layouts saved by hand somewhere else (layouts saved in step 4 next to the videos are used automatically). "One layout for all": a single layout file for every trial. "Reuse dish circle from": copies only the dish circle (dark videos, see step 4).
   6. Choose the output folder, then click "Run analysis".
 
 GOPRO CHAPTERS ARE JOINED AUTOMATICALLY
-GoPro cameras split long recordings into ~4 GB pieces: GH01xxxx is part 1 and GH02xxxx part 2 of recording xxxx. Track all pieces; the analysis joins them in order into one trial named e.g. GH2105. Use that name in the trial sheet (with a "tadpole" column to say which tadpole it was).
+GoPro cameras split long recordings into ~4 GB pieces: GH01xxxx is part 1 and GH02xxxx part 2 of recording xxxx. Track all pieces; the analysis joins them in order into one trial. If the folder is named for its tadpoles (e.g. LabA-IVF_537-540_GvL_12-18-24), each trial gets its tadpole's name (LabAIVF_537_GvL_12-18-24). Otherwise it is named for the recording, e.g. GH2105: use that name in the trial sheet, with a "tadpole" column to say which tadpole it was ("Create trial sheet..." fills the names in).
 
 THE TRIAL WINDOW: 1:00 TO 16:00
 With the 15-min preset, the analysis starts at 1:00 and ends at 16:00 of the video (video time, as when scoring by hand), so every trial covers the same 900 s. The PI (roi_frac_time) = ROI seconds / seconds with a known place: 900 in most trials, a little less where the tadpole was lost and nothing told where it was (roi_frac_time_min and _max give the possible range). The whiteboard slate and the acclimation are inside the first minute. If a video stops before 16:00, a warning says how many seconds are missing (qc_window_short_s); fractions are then out of the shorter time, so for a score out of 900 s divide the seconds (time_s_light, time_s_green) by 900. To time the window from the end of the slate instead, set align_to_scene_start: true in the settings file (the detected slate end is reported as scene_start_s).
 
 LIGHT vs DARK VIDEOS (tadpole invisible over the dark area)
-The preset sets hidden_zone: dark. Time out of sight that starts and ends at the ROI border counts as time in the dark; speed, swim starts, stalls, wall-hugging and turning are measured only inside the light ROI (entering, inside, exiting, at the border), and left blank in the plain report if the tadpole was seen there for under a minute. Green/light videos are analyzed everywhere. Exclude a trial by writing "no" in the include column of the trial sheet.
+The preset sets hidden_zone: dark. Time out of sight that starts and ends at the ROI border counts as time in the dark. Speed, swim starts, stalls, wall-hugging and turning are measured only inside the light ROI (entering, inside, exiting, at the border). They are left blank in the plain report if the tadpole was seen there for under a minute. Green/light videos are analyzed everywhere. Exclude a trial by writing "no" in the include column of the trial sheet.
 
 RESULTS
   - overview.html ("Open overview"): one row per trial with the main numbers in plain words; trials that need a look are yellow, with the reason. Click a trial's name for its report.
   - results.xlsx ("Open in Excel"): the same key table, every measure, the minute-by-minute numbers, and a "Read me" sheet that explains each column.
-  - times_to_check.xlsx ("Check unsure times"): every stretch where the computer had to guess - the tadpole lost where it should be visible, a short gap next to the ROI edge, lying across the ROI edge for 2 s or more, or detections that may be a mark on the dish, or lost in the light where the video cuts off a part of the dish - with its video time. It also lists "Something large changed in the picture": a check without the model compares the video with the empty dish about once a second, and a stretch where a large part of the picture changed during the analyzed part (hands putting the tadpole in late, the whiteboard, the dish moved, the lights) is listed for you to look at; it changes no number. Decide them in the "Check unsure times" window (pictures of each one) or type "in the ROI" / "outside the ROI" / "leave out" in the "Your decision" column in Excel; then analyze the same folder again and your decisions are used for every number. They are kept when you analyze again, even with other settings (they are stored by video frame).
+  - times_to_check.xlsx ("Check unsure times"): every stretch where the computer had to guess, with its video time. The tadpole was lost where it should be visible, or in the light where the video cuts off a part of the dish; or there was a short gap next to the ROI edge; or it lay across the ROI edge for 2 s or more; or the detections may be a mark on the dish. It also lists what the checks of the video itself found, once a second and without the model: the camera hung, the dish moved, the light or color changed, something large changed in the picture (hands, the whiteboard, the lights), or no tadpole-like shape lies under the track. Look at those in the video. Decide them in the "Check unsure times" window (pictures of each one) or type "in the ROI" / "outside the ROI" / "leave out" in the "Your decision" column in Excel; then analyze the same folder again and your decisions are used for every number. They are kept when you analyze again, even with other settings (they are stored by video frame).
   - summary.csv: ONE ROW PER TRIAL with every measure under its short technical name - for Prism, R or scripts.
   - <trial>\\<trial>.roi_visits.csv: one row per ROI visit with its start and end in VIDEO time (video_start, video_end), duration, which border it came in and went out by, its type (pass-through, turned back, peek), whether it was a quick re-entry and which kind (head dip or excursion), turn-backs and stalls inside it, entry/exit speed and how deep into the ROI it went.
   - <trial>\\<trial>.border_approaches.csv: every time the tadpole swam up to the ROI border, with its video time, which border, how close it came, what it did (turned back / crossed) and how far it turned (U-turn or not). Use the video times to look at examples in the video.
@@ -389,8 +394,9 @@ FIELDS = {
     "db_factors": "The atlas: in the control tadpoles, every behavior and piece of trial information against the "
                   "preference index (PI), strongest links first, with q-values for testing many at once.",
     "db_repeat": "Control tadpoles (untreated, naturally mated) tested twice in the chosen test: their first two tests "
-                 "as day 1 and day 2. How well each tadpole's day 1 predicts its day 2 (ICC, as in the lab's ICC "
-                 "script), the spread on each day (CV) and each tadpole's two days side by side; also per social "
+                 "as day 1 and day 2 (always from every trial of the test). "
+                 "How well each tadpole's day 1 predicts its day 2 (ICC: two-way, absolute agreement, "
+                 "single measure), the spread on each day (CV) and each tadpole's two days side by side; also per social "
                  "group.",
     "db_profiles": "Every tadpole of the chosen test (controls, IVF, after a drug, repeat tests), each read against "
                    "the control tadpoles: how its time in the ROI is made (many or long visits) and which of its "
@@ -438,7 +444,7 @@ FIELDS = {
     "join_pattern": "The name each joined trial gets, with {n} where the tadpole number goes, e.g. NM_{n}_LvD_11-24-24 or LabAIVF_{n}_LvD_11-24-24.",
     "join_first": "The tadpole number of the first recording filmed (the recordings are numbered in the order they were filmed).",
     "join_skip": "Tadpole numbers that have no recording in this folder (e.g. 503 if it was taken out), separated by commas. They are skipped when numbering.",
-    "join_out": "Where the joined videos go. When their pieces are deleted: the session's own folder. When the pieces are kept (always in the classic window): the project's joined_videos folder.",
+    "join_out": "Where the joined videos go. When their pieces are deleted: the session's own folder. When the pieces are kept (always in the classic window): the project's joined_videos folder. From the camera's card: a new folder, named for the session, beside the sessions joined before.",
     "track_videos": "One video file, or a folder: every video in that folder is tracked.",
     "track_model": "Which trained model to use. Models appear here after step 2 finishes. 'automatic (best for each "
                    "test)' uses each test's validated model (tracking\\runs\\recommended_model.txt); a higher version is not "
@@ -626,7 +632,7 @@ edge_approaches_wall.csv, quarter_visits.csv and a figure in the report.
 
 CIRCLING AND EXPLORATION (green/light; on light/dark the dark part cannot be seen, so empty)
   wall_laps ................ net laps around the dish while swimming along the wall: swimming
-                             back and forth along the wall cancels out (in earlier versions all
+                             back and forth along the wall cancels out (in earlier versions, all
                              turning was added up, now wall_turning_laps).
   wall_turning_laps ........ all turning around the dish along the wall, both ways added up.
   wall_laps_clockwise / _anticlockwise  the net laps by direction, AS SEEN IN THE VIDEO (some
@@ -681,8 +687,12 @@ TURNING
 
 HEAD AND TAIL
   mean_abs_bend_deg ........ how bent the body is (0 = straight).
-  mean_abs_tail_curve_deg .. how curved the tail itself is: angle between its front half (gut -> tail mid) and back half (tail mid -> tail end), 0 = straight. Needs a model whose skeleton has the "tail mid" point (tadpole_auto_v2, tadpole_v3, tadpole_v4 and later); empty for tadpole_auto_v1.
-  mean_swim_episode_tail_curve_amp_deg  how far the tail swings into a curve while swimming (half the 5-95% range of tail_curve_deg per swim episode, averaged).
+  mean_abs_tail_curve_deg .. how curved the tail itself is: angle between its front half (gut -> tail mid)
+                             and back half (tail mid -> tail end), 0 = straight. Needs a model whose
+                             skeleton has the "tail mid" point (tadpole_auto_v2, tadpole_v3 and
+                             later); empty for tadpole_auto_v1.
+  mean_swim_episode_tail_curve_amp_deg  how far the tail swings into a curve while
+                             swimming (half the 5-95% range of tail_curve_deg per swim episode, averaged).
   head_yaw_sd_deg .......... how much the head swings relative to the body.
   bend_osc_freq_hz_apparent  how often the tail beats while it swims (per s). Empty
                              with less than 10 s of swimming or no clear beat. In a video of 24-30
@@ -742,8 +752,9 @@ BODY SIZE (morphology.py)
 
 QUALITY CONTROL (check these before trusting a trial)
   qc_frac_frames_tracked ... share of frames where the tadpole was found (aim > 0.95).
-  qc_frac_missing_<zone> ... tracking gaps per zone - high on 'dark' = model struggles over the
-                             dark area; label more frames there.
+  qc_frac_missing_<zone> ... tracking gaps per zone. Light vs dark: high on 'dark' is normal (the tadpole
+                             cannot be seen there). High in another zone = the model struggles there:
+                             label more frames of it.
   qc_mean_point_score ...... SLEAP's average confidence (0-1).
   qc_frac_time_unassigned .. share of the window with no zone (tracking lost where the tadpole
                              should be visible). Above 0.1 the ROI time is flagged UNCERTAIN.
@@ -752,6 +763,9 @@ QUALITY CONTROL (check these before trusting a trial)
   qc_picture_froze_s ....... the video time (s) at which the camera's picture froze: one still
                              image from there to the end while the sound runs on. The trial ends
                              there and is left out of group comparisons. Empty = it did not.
+  qc_not_filmed_s .......... the camera hung and came back: seconds in which it wrote one still image.
+                             They count in no zone and no movement measure; more than 20 s in all =
+                             left out of group comparisons.
   qc_frac_frames_excursions_removed  frames where the track jumped away and back within 0.5 s
                              (cleaning.max_excursion_s): a look-alike, e.g. a reflection on the
                              rim, briefly beat the real tadpole. Those frames are dropped, so
@@ -791,7 +805,7 @@ QUALITY CONTROL (check these before trusting a trial)
                              with the same place while the tadpole was elsewhere.
                              qc_video_lookalike_s = seconds at spots that looked the same either way:
                              a mark, treated as the tadpole out of sight.
-  qc_islands_checked ....... short still bursts of detection out of nowhere (10 s or less, unseen
+  qc_islands_checked ....... short still bursts of detections out of nowhere (10 s or less, unseen
                              before and after) looked at in the video.
                              qc_island_lookalikes / qc_island_lookalike_s = how many were a mark,
                              and their seconds (treated as not seen).
@@ -817,6 +831,17 @@ QUALITY CONTROL (check these before trusting a trial)
   qc_scene_changes ......... stretches where more than 3% of the picture changed (hands, the
                              whiteboard, the dish moved, the lights); qc_scene_changed_s = their
                              seconds. Listed in the times to check; the numbers are not changed.
+  qc_dish_moved_mm ......... how far the dish or the camera moved during the trial and stayed there
+                             (mm). Up to 0.7 is normal. From 1 mm on, the analysis follows the move
+                             (qc_camera_followed = true): the dish outline and the ROI fit all the
+                             time. Above 1.5 mm and not followed: the trial is marked.
+  qc_light_changed ......... how much the brightness under the dish changed for good (a share);
+                             qc_color_changed = its color (of 255). Above 0.10 or 6: marked.
+  qc_not_on_tadpole_s ...... once a second the video is looked at without the model: seconds where no
+                             tadpole-like shape lies under the track (of qc_seconds_compared).
+  qc_two_shapes_s .......... ... where a second shape like a tadpole was in the dish (a bubble?).
+  qc_seen_elsewhere_s ...... ... where the model saw no tadpole but such a shape lay in another zone
+                             than the one counted.
   qc_window_clock .......... how 1:00-16:00 was found: 'video timestamps' (the video's own frame
                              times) or 'frame / fps' (a steady frame rate assumed).
   qc_eye_label_convention .. 'anatomical' (left eye = the tadpole's own left) or 'mirrored' (named by
@@ -840,8 +865,8 @@ GLOSSARY = """\
 WORDS USED IN THIS APP (in plain words)
   ROI ...................... "region of interest": the stimulus part of the dish, here the light
                              quarter (light vs dark test) or the green quarter (green vs light).
-  PI, share of time in ROI . time in the ROI divided by the trial time. 0.25 = chance (the ROI
-                             is a quarter of the dish); higher = the tadpole prefers it.
+  PI, share of time in ROI . time in the ROI divided by the trial time (seconds in which its place is
+                             not known are left out). 0.25 = chance (the ROI is a quarter of the dish); higher = the tadpole prefers it.
   Bout (swimming bout) ..... one stay in the ROI, from going in to coming out (a "visit" in the
                              column names; the lab's hand scoring and papers call it a bout).
   Swim start ............... something else: each time the tadpole starts swimming after a stop.
@@ -849,7 +874,7 @@ WORDS USED IN THIS APP (in plain words)
                              a video. Slow: about as long as the video.
   Model .................... what the app has learned about how a tadpole looks, from the frames
                              people clicked by hand ("labeled"). Trained once, used for all videos.
-  Labeling ................ clicking the eyes, gut and tail on example frames, so a model can
+  Labeling ................. clicking the eyes, gut and tail on example frames, so a model can
                              learn from them (tab 1).
   Predictions .............. the tracking result: the body-part positions in every frame
                              (files ending in .predictions.slp).
@@ -882,8 +907,10 @@ TROUBLESHOOTING = """\
 TROUBLESHOOTING
   "Videos not found" / "drive not connected"  plug in the external drive (e.g. the MyDrive
                                  drive) and try again.
-  "results.xlsx is open" ...... close it in Excel and run the analysis again (the overview page
-                                 and summary.csv were updated anyway).
+  "Close these files first" .... a file of this run (for example results.xlsx or times_to_check.xlsx)
+                                 is open in Excel. Save and close it there, then start again.
+  "results.xlsx is open" ...... it was opened while the analysis ran. Close it and analyze again
+                                 (the overview page and summary.csv were updated anyway).
   "times_to_check.xlsx is open"  close it in Excel. The new list was saved as
                                  "times_to_check (new).xlsx" with your decisions carried over:
                                  delete the old file and rename the new one.
@@ -891,7 +918,17 @@ TROUBLESHOOTING
   "The video ... was last on a drive that is not connected now"  connect the drive it names. You can move or rename
                                  analyzed videos freely: the app remembers what each one looks like inside and
                                  finds it again on any connected drive. There is nothing to set up.
-  "SLEAP not found" ............ double-click "Set up this computer.bat" in the project folder (it installs SLEAP); details in docs\\ENVIRONMENT.md.
+  "SLEAP missing" or "SLEAP not found"  double-click "Set up this computer.bat" in the project folder
+                                 (it installs SLEAP); details in docs\\ENVIRONMENT.md.
+  "The results database cannot be reached"  its drive is probably not connected. Plug it in and click
+                                 "Look again", or choose another folder. Until then nothing can be
+                                 analyzed or looked up.
+  "Backup drive not connected"  plug in the backup drive, then click "Back up now" on Home.
+  The camera hung or froze ..... the video shows one still image for a while or to the end (the GoPro
+                                 HERO7 does this). That time was not filmed and is not counted; a trial
+                                 that lost more than 20 s, or froze to the end, is left out of group
+                                 comparisons. Test the tadpole again if you can. Nothing on the camera's
+                                 card brings that time back.
   Training stops immediately ... read the last lines of the log. Common: labels file moved,
                                  or a video in the project was moved (open the project in SLEAP
                                  and fix the video path), or the skeleton has no node "gut".
@@ -904,15 +941,17 @@ TROUBLESHOOTING
                                  dish taken for the tadpole. Most are found by themselves (times
                                  to check: "Tracking held on one spot", "Short detection out of
                                  nowhere"); if not, write it into the trial's checked layout under
-                                 look_alikes (Help of Analyze videos, "Checking the times...").
+                                 look_alikes (Help: "Check unsure times", More detail).
   Zones look wrong ............. step 4: draw by hand and save; the layout file is used for
                                  that video from then on.
   Dish not found on dark video . use a white-screen clip + "Reuse dish circle from".
   Report says 'auto-detected' .. normal - open <trial>.arena.png once to confirm it is right.
-  Numbers in BL only ........... enter the dish diameter (Settings or the mm field).
+  Numbers in BL only ........... enter the dish's inside diameter (Analyze videos, or the mm field of
+                                 the expert tabs).
   App does not start ........... run "Start TADPro (with console).bat" in the project
                                  folder: the console window shows the error message.
-  Everything else .............. the log window shows the full error; keep it for debugging."""
+  Everything else .............. "Show the full messages" under the progress shows the full error: copy it
+                                 for whoever looks after the computer."""
 
 _LIST = re.compile(r"^(\s*)(\d+\.\s+|-\s+|\d+ - )")
 

@@ -37,7 +37,6 @@ def test_border_signed_distance_ignores_wall():
 def test_hovering_vs_quiescent():
     fps = 30
     n = 300
-    t = np.arange(n) / fps
     df = pd.DataFrame({
         "speed_bl_s": np.zeros(n),
         "tail_sd_bl": np.r_[np.full(150, 0.2), np.full(150, 0.005)],  # tail moving, then still

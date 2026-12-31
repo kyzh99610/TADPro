@@ -104,8 +104,13 @@ function modal({ title, body, buttons = [{ label: "OK", value: true, primary: tr
   return new Promise((resolve) => {
     const root = document.getElementById("modalroot");
     const close = (v) => { bd.remove(); document.removeEventListener("keydown", key, true); resolve(v); };
-    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } };
-    const box = el("div.modal" + (wide ? ".wide" : ""), null, el("h2", null, title),
+    const key = (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); close(null); }
+      else if (e.key === "Enter" && box.contains(e.target) && e.target.matches("input[type=text], input:not([type])")) {  // Enter in a field = the main button
+        const p = box.querySelector(".btns .primary"); if (p) { e.preventDefault(); e.stopPropagation(); p.click(); }
+      }
+    };
+    const box = el("div.modal" + (wide ? ".wide" : ""), { tabIndex: -1 }, el("h2", null, title),
       el("div.body", null, body instanceof Node ? body : String(body || "")),
       el("div.btns", null, buttons.map((b) => el("button.btn" + (b.primary ? ".primary" : ""), {
         onclick: async () => { if (b.check) { const ok = await b.check(); if (!ok) return; } close(b.value); },
@@ -114,9 +119,13 @@ function modal({ title, body, buttons = [{ label: "OK", value: true, primary: tr
     root.append(bd);
     document.addEventListener("keydown", key, true);
     if (onOpen) onOpen(box);
-    const first = box.querySelector("input, select"); if (first) first.focus();
+    // never left on the button behind the box, where Enter would open the box a second time
+    (box.querySelector("input, select") || (buttons.length === 1 ? box.querySelector(".btns button") : box)).focus();
   });
 }
+/** A card that works like a button, with the keyboard too (Tab, then Enter or Space). */
+const clickable = (fn) => ({ onclick: fn, tabIndex: 0, role: "button",
+  onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); fn(e); } } });
 const alertBox = (title, message) => modal({ title, body: message });
 
 /** A note box: quick phrases that add a line, the text, and how it is saved.
@@ -390,6 +399,7 @@ function show(view) {
   for (const b of document.querySelectorAll(".nav[data-view]")) b.classList.toggle("on", b.dataset.view === view ||
     (view === "review" && b.dataset.view === "analyze"));
   const main = document.getElementById("main");
+  const wait = main.querySelector(".starting"); if (wait) wait.remove();
   if (!S.views[view]) { const v = el("section"); S.views[view] = v; main.append(v); BUILD[view](v); }
   for (const [k, v] of Object.entries(S.views)) v.hidden = k !== view;
   S.view = view;
@@ -486,11 +496,16 @@ const HOME = {
     const bad = rows.filter((r) => !r.ok);
     this.stPc.textContent = bad.length ? `${bad.length} thing${bad.length > 1 ? "s" : ""} to fix` : "Ready";
     this.stPc.style.color = bad.length ? "var(--bad)" : "var(--ok)";
-    this.stPcExtra.textContent = bad.length ? bad.map((r) => r.name).join(", ") : "SLEAP, GPU, tracking models and ffmpeg found";
+    this.stPcExtra.textContent = bad.length ? bad.map((r) => r.name).join(", ") : "SLEAP, graphics card, tracking models and ffmpeg found";
     if (bad.length) this.envCard.hidden = false;
     this.envWords();
   },
   async demo() {
+    if (this.demoOn) { toast("The demo is already running."); return; }
+    this.demoOn = true;
+    try { await this.demoRun(); } finally { this.demoOn = false; }
+  },
+  async demoRun() {
     this.msg.textContent = "Running the demo… (simulating 16 min of a tadpole, then analyzing; about 20 s)";
     const r = await follow(await api.demo(), { status: this.msg, nav: "home" });
     this.msg.textContent = r.error ? `The demo failed: ${r.error.message}` : `Demo report (opened in your browser): ${r.result}`;
@@ -520,7 +535,7 @@ const HOME = {
   drawBackup() {
     const b = this.bk;
     this.bkBar.hidden = this.bkStop.hidden = true; this.bkNow.hidden = this.bkPlace.hidden = false;
-    this.bkVal.textContent = b.text; this.bkVal.style.color = b.days === null || b.days > 7 ? "var(--warn)" : "";
+    this.bkVal.textContent = b.text; this.bkVal.style.color = b.days == null || b.days > 7 ? "var(--warn)" : "";
     this.bkTo.textContent = `${b.to}${!b.connected ? " · drive not connected" : b.when && !b.there ? " · not found on this drive" : ""}`;
     this.bkAuto.checked = b.auto;
   },
@@ -577,6 +592,8 @@ const HOME = {
 
 // ================================================================== join video pieces
 const gb = (n) => (n >= 9.5e7 ? (n / 1e9).toFixed(1) + " GB" : (n / 1e6).toFixed(0) + " MB");
+/** A Stop button once it was clicked: the work in hand is finished first, so say that the click was taken. */
+function stopping(b, on) { b.disabled = on; b.lastChild.textContent = on ? "Stopping…" : "Stop"; }
 const plural = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const JOIN = {
   build(v) {
@@ -602,7 +619,7 @@ const JOIN = {
     this.joinBtn = btn("Join the videos", () => this.join(), { cls: "primary.big", disabled: true, icon: "film" });
     this.stopBtn = btn("Stop", async () => {
       if (this.jid === null || !await confirmBox("Stop joining", "Stop now? Videos already joined are kept; the one being made is deleted. Its pieces are still there.", "Stop")) return;
-      if (this.jid !== null) api.stop(this.jid);  // (not finished while the question was open)
+      if (this.jid !== null) { api.stop(this.jid); stopping(this.stopBtn, true); }  // (not finished while the question was open)
     }, { cls: "danger", icon: "stop" });
     this.hint = el("span.muted");
     this.con = makeConsole();
@@ -632,7 +649,7 @@ const JOIN = {
     this.step2.hidden = busy || !this.folder;
     this.step3.hidden = busy || !(this.data && this.data.recordings.length);
     this.intro.hidden = busy || !!this.folder || !this.jobCard.hidden;
-    this.stopBtn.hidden = !busy; this.againBtn.disabled = busy;
+    this.stopBtn.hidden = !busy; this.againBtn.disabled = busy; stopping(this.stopBtn, false);
   },
   // ---------------------------------------------------------------- the sessions there are
   async loadSessions() {
@@ -642,7 +659,7 @@ const JOIN = {
     const jid = await api.join_sessions();
     const r = await follow(jid, { items: (rows) => { if (token === this.sessToken) this.drawSessions(rows); } });
     if (token !== this.sessToken) return;
-    if (r.error || !this.sess.size) { this.sessBox.textContent = ""; this.sessSum.textContent = ""; this.sessBox.append(el("div.muted", null, "No camera pieces in your session folders. Choose the folder of a new session.")); }
+    if (r.error || !this.sess.size) { this.sessBox.textContent = ""; this.sessSum.textContent = ""; this.sessBox.append(el("div.muted", null, r.error ? `The session folders could not be looked through: ${r.error.message} Choose the folder of a session yourself.` : "No camera pieces in your session folders. Choose the folder of a new session.")); }
   },
   drawSessions(rows) {
     if (!this.sess.size && rows.length) this.sessBox.textContent = "";
@@ -848,7 +865,7 @@ const JOIN = {
     const res = r.result, bad = !!r.error || (res && res.failed.length > 0);
     this.view.end(r.error ? r.error.message : res.note, !bad);
     if (bad && !(r.error && r.error.title === "Stopped")) this.details.open = true;
-    if (S.view !== "join") toast(r.error ? "Joining did not finish." : "The videos are joined.", bad, { label: "Show", fn: () => show("join") });
+    if (S.view !== "join") toast(r.error ? "Joining did not finish." : bad ? "Not every video could be joined." : res.made.length ? "The videos are joined." : "The camera pieces are checked.", bad, { label: "Show", fn: () => show("join") });
     this.recs = []; this.folder = ""; this.data = null; this.folderTxt.textContent = "or drop the folder here"; this.folderTxt.classList.add("muted");
     this.layout(); this.loadSessions();
     if (r.error || !res.made.length) return;
@@ -868,7 +885,7 @@ const AN = {
   build(v) {
     this.src = ""; this.out = ""; this.runs = [];
     this.chosen = el("div.chosen", null, "");
-    this.drop = el("div.drop", null, icon("upload", "big"), el("div", { style: "font-weight:600;font-size:15px;margin-top:4px" }, "Drop videos or a folder here"),
+    this.drop = el("div.drop", null, icon("upload", "big"), el("div", { style: "font-weight:600;font-size:15px;margin-top:4px" }, "Drop a video or a folder of videos here"),
       el("div.row", { style: "justify-content:center;margin-top:8px" },
         btn("Choose a video…", () => this.chooseSrc("file"), { icon: "file" }), btn("Choose a folder…", () => this.chooseSrc("folder"), { icon: "folder" })),
       this.chosen);
@@ -907,7 +924,7 @@ const AN = {
       this.startRow = el("div.row", { style: "margin-bottom:12px" }, this.startBtn),
       el("div.card", null, this.status, this.view.box, this.stopRow, this.details),
       this.resCard = el("div.card", null, el("div.row", null, el("h2", { style: "margin:0" }, "Results"), this.runSel),
-        el("div.row", { style: "margin-top:10px" },
+        this.runBtns = el("div.row", { style: "margin-top:10px" },
           btn("Results page", () => this.openRun("overview.html"), { icon: "report" }),
           btn("Excel", () => this.openRun("results.xlsx"), { icon: "sheet" }),
           btn("Folder", () => this.openRun(""), { icon: "folder" }),
@@ -935,6 +952,7 @@ const AN = {
     if (!this.model) return;
     this.model.textContent = "";
     for (const m of models) this.model.append(el("option", { value: m }, m));
+    if (!models.length) this.model.append(el("option", { value: "" }, "none installed yet (Home page: Import a tracking model)"));
     if (chosen) this.model.value = chosen;
   },
   async setOut(p, remember = true) {
@@ -978,15 +996,16 @@ const AN = {
   },
   async loadCards() {
     const r = this.run(), token = (this.cardsToken = (this.cardsToken || 0) + 1);
-    this.cards.textContent = ""; this.cardNote.textContent = "";
-    if (!r) { this.reviewBtn.disabled = true; return; }
+    this.cards.textContent = ""; this.cardNote.textContent = r ? "" : "No results yet: analyze videos first.";
+    for (const b of this.runBtns.children) b.disabled = !r;
+    if (!r) return;
     const res = await call("run_cards", r, S.dbDir);
     if (!res || token !== this.cardsToken) return;  // another run was chosen meanwhile
     this.reviewBtn.disabled = !res.has_review;
     this.reviewBtn.title = res.has_review ? field("review") : "Nothing to check in this run: the computer was sure about every trial.";
     this.cardNote.textContent = res.cards.length ? "Click a tadpole for its report page." : "No trials in this folder yet.";
     for (const c of res.cards) {
-      this.cards.append(el("div.tad" + (c.ok ? "" : ".failed"), { onclick: () => openPath(c.report), title: c.trial },
+      this.cards.append(el("div.tad" + (c.ok ? "" : ".failed"), { ...clickable(() => openPath(c.report)), title: c.trial },
         c.heatmap ? el("img", { src: c.heatmap, alt: "" }) : el("img", { alt: "" }),
         el("div.body", null, el("div.nm", null, c.trial),
           c.ok ? el("div.row.tight", null, el("span.tag." + (c.test || "x"), null, c.test || "?"), el("span.pi", null, `PI ${num(c.pi, 3)}`),
@@ -1001,7 +1020,7 @@ const AN = {
   busy(on, what = "", again = false) {
     this.setup.hidden = this.startRow.hidden = true; this.stopRow.hidden = false;
     this.startBtn.disabled = this.againBtn.disabled = on;
-    this.stopBtn.hidden = !on; this.otherBtn.hidden = on; this.againBtn.hidden = !again; this.what.textContent = what;
+    stopping(this.stopBtn, false); this.stopBtn.hidden = !on; this.otherBtn.hidden = on; this.againBtn.hidden = !again; this.what.textContent = what;
   },
   choose() { this.setup.hidden = this.startRow.hidden = false; this.stopRow.hidden = true; },
   busyNow() {
@@ -1029,7 +1048,7 @@ const AN = {
     try {
       const plan = await call("plan", this.src, this.out, this.diam.value, this.model.value, this.only);
       if (!plan) return;
-      if (plan.question && go !== true && !await confirmBox("This will take a while", plan.question, "Start")) return;
+      if (plan.question && go !== true && !await confirmBox("Start the analysis?", plan.question, "Start")) return;
       this.con.clear(); this.con.add(plan.note.split("\n"));
       jid = await api.analyze(plan.plan, S.dbDir);
     } finally { this.starting = false; if (jid === null) this.startBtn.disabled = this.againBtn.disabled = false; }
@@ -1043,12 +1062,12 @@ const AN = {
     this.follow(jid, run);
   },
   async follow(jid, run = null) {
-    this.jid = jid; this.stopped = false; this.busy(true, run ? run.split(/[\\/]/).pop() : this.chosen.textContent); this.view.clear(); this.status.hidden = true; this.details.open = false;
+    this.jid = jid; this.stopped = false; this.again = !!run; this.busy(true, run ? run.split(/[\\/]/).pop() : this.chosen.textContent); this.view.clear(); this.status.hidden = true; this.details.open = false;
     this.view.box.scrollIntoView({ block: "nearest", behavior: "smooth" });
     const r = await follow(jid, { console: this.con, view: this.view, nav: "analyze", title: "Analyzing" });
-    this.busy(false, "", !!r.error && !run); this.jid = null; S.dbStale = true;
+    this.busy(false, "", (!!r.error || !!(r.result && r.result.stopped)) && !run); this.jid = null; S.dbStale = true;
     const next = this.next; this.next = [];
-    if (next.length && (r.error || r.result.stopped)) toast(`Not analyzed: ${next.map(([, v]) => plural(v.length, "joined video")).join(" and ")} that waited for this analysis.`, true);
+    if (next.length && (r.error || r.result.stopped)) toast(`Not analyzed: ${next.map(([, v]) => plural(v.length, "joined video")).join(" and ")} that waited for this analysis. Choose their folder on the Analyze videos page to analyze them.`, true);
     if (S.view !== "analyze" && !(r.error && this.stopped))
       toast(r.error ? "The analysis did not finish." : "The analysis is finished.", !!r.error, { label: "Show", fn: () => show("analyze") });
     if (r.error && this.stopped) { this.view.end(r.error.title === "Stopped" ? r.error.message : "Stopped. Videos that were finished are kept.", false); return; }
@@ -1064,9 +1083,11 @@ const AN = {
   },
   async stop() {
     if (this.jid === null) return;
-    if (!await confirmBox("Stop", "Stop now? Videos that are finished are kept, and 'Continue' goes on where it stopped.", "Stop")) return;
+    if (!await confirmBox("Stop", this.again ? "Stop now? The tadpoles not measured again yet keep their earlier results."
+      : "Stop now? Videos that are finished are kept, and 'Continue' goes on where it stopped.", "Stop")) return;
     if (this.jid === null) return;  // finished while the question was open
-    this.stopped = true; api.stop(this.jid);
+    this.stopped = true; api.stop(this.jid); stopping(this.stopBtn, true);
+    toast("Stopping: the video being measured is finished first (up to a minute).");
   },
   review() { const r = this.run(); if (r) RV.open(r); },
   async plainReport() {
@@ -1091,7 +1112,7 @@ const AN = {
     if (!ok) return;
     toast("Making the plain-language report…");
     const res = await follow(await api.plain_report(r, chosen(), lab.value));
-    if (res.error) alertBox("Could not make the report", res.error.message); else toast("Plain report ready: " + res.result);
+    if (res.error) alertBox("Could not make the report", res.error.message); else toast("The plain report is ready (opened in your browser).");
   },
 };
 
@@ -1127,6 +1148,7 @@ const DB = {
     this.chips = el("span.chips", { title: field("db_test") }, ["All", "LvD", "GvL", "Other"].map((t) =>
       el("button.chip" + (t === "All" ? ".on" : ""), { onclick: (e) => { this.test = t; for (const c of this.chips.children) c.classList.toggle("on", c === e.target); this.fill(); } }, t)));
     this.count = el("span.muted");
+    this.checkBtn = el("button.linkbtn", { onclick: () => { this.onlyCheck = !this.onlyCheck; this.fill(); } });
     this.dirTxt = el("span", { style: "font-family:var(--mono);font-size:12.5px" });
     this.tbl = el("table.t.grid"); this.box = el("div.tablebox", null, this.tbl);
     this.detail = el("div.card.detail", null, el("div.muted", null, "Click a trial to see it here. Double-click opens its report."));
@@ -1166,7 +1188,7 @@ const DB = {
     const tabs = this.tabsEl = el("div.tabs", null,
       el("button.tab.on", { onclick: () => this.tab(false) }, "The trials"),
       this.repTab = el("button.tab", { onclick: () => this.tab(true) }, "Reports"));
-    v.append(head("Results database", null, () => (this.repPane.hidden ? "database" : "reports"), this.search, this.chips, this.count, btn("Refresh", () => this.load(), { icon: "refresh" })),
+    v.append(head("Results database", null, () => (this.repPane.hidden ? "database" : "reports"), this.search, this.chips, this.count, this.checkBtn, btn("Refresh", () => this.load(), { icon: "refresh" })),
       el("div.row", { style: "margin:-6px 0 12px" }, el("span.muted", null, "Database:"), this.dirTxt,
         el("button.linkbtn", { onclick: () => this.chooseDir(), title: field("db_dir") }, "Change…")),
       dbNotice(), tabs, this.trialsPane, this.repPane, this.msg);
@@ -1208,6 +1230,10 @@ const DB = {
       { id: "test", head: "Test", label: "Test (light vs dark, green vs light)", group: "The trial", v: (r) => r.test, show: (r) => el("span.tag." + r.test, null, r.test) },
       { id: "pref", head: "Preference", label: "Preference class (from the PI)", group: "PI and swimming bouts", v: (r) => r.pref,
         show: (r) => r.pref ? el("span." + prefClass(r.pref).replace(/ /g, "."), null, r.pref) : "" },
+      { id: "check", head: "Check?", label: "Something to look at?", group: "The trial", usual: true,
+        help: "Empty = nothing unusual. To check = something to look at: hover for the reason. Left out = the camera missed more than 20 s, so group comparisons do not use the trial.",
+        v: (r) => r.left ? "Left out" : r.check ? "To check" : "",
+        show: (r) => r.check || r.left ? el("span.pill." + (r.left ? "p-fail" : "p-check"), { title: r.check.split("; ").join("\n") }, r.left ? "Left out" : "To check") : "" },
       { id: "note", head: "Note", label: "Your note", group: "The trial", v: (r) => r.note || "", show: (r) => r.note ? el("span.notecell", { title: r.note }, r.note) : "" },
       { id: "analysed", head: "Analyzed on", label: "When it was analyzed", group: "The trial", v: (r) => r.analysed },
     ];
@@ -1222,7 +1248,7 @@ const DB = {
     const f = this.allCols.filter((c) => c.usual).map((c) => c.id);
     const ms = measures ? this.allCols.filter((c) => c.main && measures.includes(c.group) && c.id !== "m:roi_frac_time").map((c) => c.id)
       : ["m:roi_n_visits", "m:roi_mean_visit_s"];
-    return [...new Set(["trial", "test", "m:roi_frac_time", "pref", ...ms, ...(extra || []), "note", ...f, ...(measures ? [] : ["analysed"])])]
+    return [...new Set(["trial", "test", "m:roi_frac_time", "pref", "check", ...ms, ...(extra || []), "note", ...f, ...(measures ? [] : ["analysed"])])]
       .filter((id) => this.colById.has(id));
   },
   preset(id) {
@@ -1233,7 +1259,9 @@ const DB = {
     if (!this.lay.order) { this.lay.order = this.usualOrder(); return; }
     const known = new Set(this.lay.known || []);
     let o = this.lay.order.filter((id) => this.colById.has(id) && id !== "trial");
-    for (const c of this.allCols) if (c.usual && !known.has(c.id) && !o.includes(c.id)) o.push(c.id);
+    for (const c of this.allCols) if (c.usual && !known.has(c.id) && !o.includes(c.id)) {
+      if (c.id === "check" && o.includes("pref")) o.splice(o.indexOf("pref") + 1, 0, c.id); else o.push(c.id);
+    }
     this.lay.order = ["trial", ...o];
   },
   applyPanel() {
@@ -1268,6 +1296,7 @@ const DB = {
     for (const r of this.data.rows) w = Math.max(w, this.textW(c.show && c.num ? num(c.v(r), c.dec) : cell(c.v(r))) + 24);
     if (c.id === "m:roi_frac_time") w = Math.max(w, 132);
     if (c.id === "test") w = Math.max(w, 64);
+    if (c.id === "check") w = Math.max(w, 92);
     if (c.id === "pref") {  // the labels measured as they are drawn (their font, padding and rounded ends), so none is cut off
       const probe = el("span", { style: "position:absolute;left:-9999px;top:0;visibility:hidden" });
       document.body.append(probe);
@@ -1278,7 +1307,7 @@ const DB = {
       probe.remove();
     }
     if (c.id === "note") w = Math.min(w, 220);
-    if (c.id === "trial") w = Math.min(w, 230);
+    if (c.id === "trial") w = Math.max(this.lay.summary ? 170 : 0, Math.min(w, 230));  // "mean ± SEM · low – high" fits
     return Math.round(Math.max(52, Math.min(c.num ? 190 : 320, w)));
   },
   width(c) {
@@ -1376,7 +1405,7 @@ const DB = {
     q.addEventListener("input", draw); draw();
     modal({ title: "Columns of the table", wide: true,
       body: el("div", { style: "white-space:normal" }, el("div.muted", { style: "margin-bottom:10px" },
-        "Tick a measure to make it a column: it joins at the right end (drag its heading to move it). Hover for what it means. The 'More' groups hold every other number of the results. Light/dark swimming measures are in the light only."), q, list),
+        "Check a measure to make it a column: it joins at the right end (drag its heading to move it). Hover for what it means. The 'More' groups hold every other number of the results. Light/dark swimming measures are in the light only."), q, list),
       buttons: [{ label: "The usual columns", value: "basic" }, { label: "Done", value: true, primary: true }] })
       .then((v) => { if (v === "basic") this.preset("basic"); });
   },
@@ -1401,6 +1430,11 @@ const DB = {
     let rows = this.data.rows;
     if (this.test !== "All") rows = rows.filter((r) => r.test === this.test);
     if (this.q) rows = rows.filter((r) => (r.trial + " " + Object.values(r.f).map(cell).join(" ")).toLowerCase().includes(this.q));
+    const toCheck = rows.filter((r) => r.check || r.left);
+    this.checkBtn.hidden = !toCheck.length && !this.onlyCheck;
+    this.checkBtn.textContent = this.onlyCheck ? "Show all" : `${toCheck.length} to check`;
+    this.checkBtn.title = this.onlyCheck ? "Show the trials with nothing unusual, too" : "Show only the trials with something to look at (the reason is in the Check? column and in the panel)";
+    if (this.onlyCheck) rows = toCheck;
     const { col, desc } = this.sort;
     const c = this.colById.get(col);
     if (c) {  // numbers by value, then text; empty cells last; ties in the order the tests were made
@@ -1427,6 +1461,8 @@ const DB = {
         onclick: (e) => this.click(e, r.key), ondblclick: () => call("db_open_trial", r.key, S.dbDir) },
         cols.map((c) => el("td" + (c.cls ? "." + c.cls : ""), null, c.show ? c.show(r) : cell(c.v(r))))));
     }
+    if (!rows.length) tbody.append(el("tr.none", null, el("td", { colSpan: Math.max(1, cols.length) }, this.data.rows.length
+      ? "No trial matches. Clear the search, or choose All." : "No trials yet: analyze videos, or click 'Add a results folder…' below.")));
     this.tbl.textContent = ""; this.tbl.append(colgroup, thead, tbody);
     if (this.lay.summary) this.tbl.append(this.footer());
     this.tbl.style.width = this.totalW() + "px";
@@ -1484,7 +1520,7 @@ const DB = {
     const d = this.detail; d.textContent = "";
     if (this.sel.size !== 1) {
       d.append(el("h3", null, this.sel.size ? `${this.sel.size} trials selected` : "No trial selected"),
-        el("div.muted", null, this.sel.size ? "Their mean ± SEM is in the summary row. Add information to them, take them out, or make a report of only them (Make a report)." : "Click a trial to see it here."));
+        el("div.muted", null, this.sel.size ? "Their mean ± SEM is in the summary row. Add information to them, take them out, or make a report of only them (Reports, 'Use only the trials I selected')." : "Click a trial to see it here."));
       if (this.sel.size > 1) {
         const keys = [...this.sel];
         d.append(el("div.row.tight", { style: "margin-top:10px" }, btn("Compare side by side", () => this.compare(), { icon: "chart", disabled: keys.length > 8,
@@ -1502,10 +1538,11 @@ const DB = {
     const key = [...this.sel][0];
     d.append(el("div.muted", null, "Loading…"));
     const t = await call("db_trial", key, S.dbDir);
-    if (!t || !this.sel.has(key) || this.sel.size !== 1) return;
+    if (!this.sel.has(key) || this.sel.size !== 1) return;
     d.textContent = "";
+    if (!t) { d.append(el("div.muted", null, "This trial could not be loaded. Click it again, or click Refresh.")); return; }
     const kv = el("div.kv");
-    for (const [k, v] of Object.entries(t.info).slice(0, 14)) kv.append(el("div", null, k.replace(/_/g, " ")), el("div", null, cell(v)));
+    for (const [k, v] of Object.entries(t.info).slice(0, 14)) kv.append(el("div", null, this.headOf(k)), el("div", null, cell(v)));
     const ms = (t.measures || []).length ? el("div.mstats", null, t.measures.map((m) => el("div.mstat", { title: m.help },
       el("div.v", null, m.label === "Preference" ? el("span." + prefClass(m.value).replace(/ /g, "."), null, m.value) : m.value),
       el("div.k", null, m.label)))) : null;
@@ -1514,12 +1551,15 @@ const DB = {
       if (r) { const row = this.data.rows.find((x) => x.key === key); if (row) { row.note = r.notes[key] || ""; this.fill(); } }
       return r;
     } });
-    d.append(el("h3", { style: "word-break:break-all" }, t.trial),
+    const parts = [el("h3", { style: "word-break:break-all" }, t.trial),
       el("div.row.tight", null, btn("Open report", () => openPath(t.report), { icon: "report" }), btn("Folder", () => openPath(t.folder), { icon: "folder" })),
+      t.check || t.left ? el("div.warnbox.checks", null, el("b", null, t.left ? "Left out of group comparisons" : "To check"),
+        el("ul", null, t.check.split("; ").map((x) => el("li", null, x.replace(/\. Left out of group comparisons$/, ""))))) : null,
       ms,
       el("h4", { style: "margin:14px 0 6px" }, "Your note", el("span.muted.small", { style: "font-weight:400;margin-left:8px" }, "saved as you type; shown on its report pages")), ed,
       t.heatmap ? el("img", { src: t.heatmap, alt: "Heatmap", style: "margin-top:10px" }) : null,
-      t.path ? el("img", { src: t.path, alt: "Swim path", style: "margin-top:8px" }) : null, kv);
+      t.path ? el("img", { src: t.path, alt: "Swim path", style: "margin-top:8px" }) : null, kv];
+    d.append(...parts.filter(Boolean));  // (append writes "null" for a part this trial does not have)
   },
   selectAll() {
     this.sel = new Set(this.shown.map((r) => r.key));
@@ -1588,8 +1628,11 @@ const DB = {
     const value = el("input", { type: "text", style: "width:100%" });
     const body = el("div", null, dl, el("label.field", null, "Column (e.g. group, clutch, exclude)", name),
       el("label.field", { style: "margin-top:10px" }, "Value (e.g. control, 3, yes; empty = remove)", value));
-    if (!await modal({ title: `Add information to the ${keys.length} selected trial(s)`, body,
-      buttons: [{ label: "Cancel", value: false }, { label: "Set", value: true, primary: true, check: () => !!name.value.trim() }] })) return;
+    if (!await modal({ title: `Add information to ${keys.length === 1 ? "the selected trial" : `the ${keys.length} selected trials`}`, body,
+      buttons: [{ label: "Cancel", value: false }, { label: "Set", value: true, primary: true, check: () => {
+        if (name.value.trim()) return true;
+        name.placeholder = "Type a column name first"; name.focus(); return false;
+      } }] })) return;
     const r = await call("db_set_factor", keys, name.value.trim(), value.value, S.dbDir);
     if (r) { this.say(r.message); this.load(); }
   },
@@ -1618,6 +1661,7 @@ const DB = {
     const start = await api.db_workbook_start(S.dbDir);
     const f = await pick("file", "The lab's scoring workbook (one sheet per social group)", start, ["Excel (*.xlsx;*.xlsm)", "All files (*.*)"]);
     if (!f) return;
+    this.say("Reading the workbook…");
     const r = await call("db_read_workbook", S.dbDir, f);
     if (!r) return;
     this.load(); this.say(r.message);
@@ -1626,12 +1670,13 @@ const DB = {
   async addFolder() {
     const f = await pick("folder", "A results folder (with summary.csv), or a folder of run folders", S.init.results);
     if (!f) return;
+    this.say("Adding the trials… (this can take a minute)");
     const r = await call("db_add_folder", S.dbDir, f);
     if (r) { this.say(r.message); this.load(); }
   },
   async remove() {
     const keys = this.need(); if (!keys) return;
-    if (!await confirmBox("Remove from the database", `Take ${keys.length} trial(s) out of the database? Their results folders are not touched. Right after, 'Undo' puts them back with the information you typed.`, "Take out")) return;
+    if (!await confirmBox("Take out of the database", `Take ${plural(keys.length, "trial")} out of the database? Their results folders are not touched. Right after, 'Undo' puts them back with the information you typed.`, "Take out")) return;
     const r = await call("db_remove", keys, S.dbDir);
     if (!r) return;
     this.msg.textContent = r.message;
@@ -1645,6 +1690,7 @@ const DB = {
   async export() {
     const p = await pick("save", "Save the whole database as", S.dbDir, ["Excel (*.xlsx)"], "tadpole_results.xlsx");
     if (!p) return;
+    this.say("Writing the Excel file…");
     const r = await call("db_export", S.dbDir, p.toLowerCase().endsWith(".xlsx") ? p : p + ".xlsx");
     if (r) this.say(r.message);
   },
@@ -1662,7 +1708,7 @@ const DB = {
     return el("div", null,
       this.repCard = el("div.card", null, el("div.row", null, el("b", null, "Are the reports up to date?"), this.repState, el("span.spacer"),
         el("label.check", { title: "After an analysis, or when you change the database, TADPro makes the reports that are out of date again in the background. A report open in Excel waits until you close it. A report file you changed yourself is first copied to 'Your edited copies'." },
-          this.autoBox = el("input", { type: "checkbox", onchange: async () => { await api.set_setting("auto_reports", this.autoBox.checked); this.checkReports(); } }), "Keep them up to date by themselves"),
+          this.autoBox = el("input", { type: "checkbox", onchange: async () => { await api.set_setting("auto_reports", this.autoBox.checked); this.checkReports(); } }), "Keep them up to date automatically"),
         this.remakeBtn)),
       el("div.card", null, el("div.row", null, el("b", null, "Report for the test:"), testChips, el("span.spacer"),
         el("label.check", { title: field("db_only_sel") }, this.onlySel, "Use only the trials I selected"), this.selNote),
@@ -1695,13 +1741,15 @@ const DB = {
         el("div.row.tight", { style: "justify-content:flex-end" }, buttons)));
     }
   },
+  /** The heading the table gives a piece of trial information (social_group -> Social group). */
+  headOf(name) { const c = this.colById.get("f:" + name); return c ? c.head : name.replace(/_/g, " "); },
   fillReportChoices() {
     const names = (this.data && this.data.names) || [];
     const keepF = this.factorSel.value, keepP = this.pairSel.value;
     this.factorSel.textContent = ""; this.pairSel.textContent = "";
-    for (const n of names) this.factorSel.append(el("option", { value: n }, n));
+    for (const n of names) this.factorSel.append(el("option", { value: n }, this.headOf(n)));
     this.pairSel.append(el("option", { value: "" }, "(not paired)"));
-    for (const n of [...names.filter((n) => n === "tadpole"), ...names.filter((n) => n !== "tadpole")]) this.pairSel.append(el("option", { value: n }, n));
+    for (const n of [...names.filter((n) => n === "tadpole"), ...names.filter((n) => n !== "tadpole")]) this.pairSel.append(el("option", { value: n }, this.headOf(n)));
     if (names.includes(keepF)) this.factorSel.value = keepF;
     if (keepP === "" || names.includes(keepP)) this.pairSel.value = keepP;
   },
@@ -1715,13 +1763,13 @@ const DB = {
     S.remaking = !!r.remaking;
     if (!this.remakeBtn.disabled)  // else the remake shows its progress there
       this.repState.textContent = r.remaking ? "Bringing the reports up to date…" : behind && auto
-        ? `${behind} of ${r.n} reports are older than the database: TADPro brings them up to date by itself in a moment.` : r.message;
-    this.repState.title = behind ? [...r.old.map((n) => `${n}: the database changed after it was made`), ...r.unknown.map((n) => `${n}: not known`)].join("\n") : "";
+        ? `${behind} of ${plural(r.n, "report")} ${behind === 1 ? "is" : "are"} older than the database: TADPro brings ${behind === 1 ? "it" : "them"} up to date by itself in a moment.` : r.message;
+    this.repState.title = behind ? [...r.old.map((n) => `${n}: the database changed after it was made`), ...r.unknown.map((n) => `${n}: made before TADPro checked this`)].join("\n") : "";
     this.repCard.classList.toggle("warnbox", behind > 0);
     this.remakeBtn.classList.toggle("primary", behind > 0 || !r.n);
     this.repTab.textContent = behind && !auto ? `Reports (${behind} to remake)` : "Reports";
     if (this.lastBehind === 0 && behind > 0 && !auto && !this.remakeBtn.disabled)  // the database just changed
-      toast(`The database changed: ${behind} report(s) are now older than it.`, false, { label: "Remake all", fn: () => this.remakeAll() });
+      toast(`The database changed: ${plural(behind, "report")} ${behind === 1 ? "is" : "are"} now older than it.`, false, { label: "Remake all", fn: () => this.remakeAll() });
     this.lastBehind = behind;
   },
   async remakeAll() {
@@ -1735,23 +1783,29 @@ const DB = {
     if (r.error) { this.msg.textContent = `Not done: ${r.error.message}`; alertBox("Reports not remade", r.error.message); }
     else {
       const { made, failed } = r.result;
-      this.msg.textContent = `${made.length} report(s) remade.` + (failed.length ? ` Not made: ${failed.join("; ")}` : "");
+      this.msg.textContent = `${plural(made.length, "report")} remade.` + (failed.length ? ` Not made: ${failed.join("; ")}` : "");
       if (failed.length) alertBox("Some reports were not made", failed.join("\n\n") + "\n\nThe others were made. A report open in Excel cannot be replaced: close it and remake.");
-      else toast(`${made.length} reports remade from the database as it is now.`, false, { label: "All reports", fn: () => call("db_open_reports", S.dbDir) });
+      else toast(`${plural(made.length, "report")} remade from the database as it is now.`, false, { label: "All reports", fn: () => call("db_open_reports", S.dbDir) });
     }
     this.checkReports();
   },
   updateSelNote() { this.selNote.textContent = this.onlySel.checked ? `(${this.sel.size} selected)` : ""; this.drawReports(); },
   async report(kind, args, whole = false) {
+    const id = JSON.stringify([kind, args, this.repTest]), making = this.making || (this.making = new Set());
+    if (making.has(id)) { toast("This report is being made already."); return; }
+    making.add(id);
+    try { await this.reportRun(kind, args, whole); } finally { making.delete(id); }
+  },
+  async reportRun(kind, args, whole) {
     let keys = null;
     if (this.onlySel.checked && !whole) { keys = this.need(); if (!keys) return; }
     const jid = await call("db_report", kind, args, this.repTest, S.dbDir, keys);
     if (jid === null) return;
     this.msg.textContent = "Making the report…";
-    toast("Making the report… it opens in your browser when ready.");
+    toast(kind === "pertadpole" ? "Making the Excel files… their folder opens when they are ready." : "Making the report… it opens in your browser when ready.");
     const r = await follow(jid, { status: this.msg, nav: "database" });
     if (r.error) { this.msg.textContent = `No report: ${r.error.message}`; alertBox(r.error.title === "Something went wrong" ? "No report" : r.error.title, r.error.message); }
-    else { this.msg.textContent = `Report: ${r.result}`; toast("The report is ready (opened in your browser).", false, { label: "All reports", fn: () => call("db_open_reports", S.dbDir) }); }
+    else { this.msg.textContent = `Report: ${r.result}`; toast(kind === "pertadpole" ? "The Excel files are ready (their folder is open)." : "The report is ready (opened in your browser).", false, { label: "All reports", fn: () => call("db_open_reports", S.dbDir) }); }
     this.checkReports();
   },
 };
@@ -1914,11 +1968,11 @@ const RV = {
 const HELP = {
   cur: "what", q: "",
   build(v) {
-    this.search = el("input", { type: "search", placeholder: "Search the help (e.g. PI, Excel, unsure)", style: "width:100%",
+    this.search = el("input", { type: "search", placeholder: "Search the help (e.g. PI, Excel)", style: "width:100%",
       oninput: () => { clearTimeout(this.t); this.t = setTimeout(() => { this.q = this.search.value.trim().toLowerCase(); this.fillNav(true); }, 150); } });
     this.nav = el("nav.topics"); this.body = el("div"); this.hits = el("div.muted", { style: "margin:6px 2px 0" });
     v.append(head("Help", "Pick a topic, or search. Each topic starts with the short answer; the full text is under 'More detail'.", null,
-        btn("HOW-TO guide (text file)", () => call("open_guide"), { icon: "file" }),
+        btn("HOW-TO guide (text)", () => call("open_guide"), { icon: "file" }),
         btn("Docs folder", () => openPath(S.init.project + "\\docs"), { icon: "folder" })),
       el("div.helpwrap", null, el("div.helpside", null, this.search, this.hits, this.nav), this.body));
     this.fillNav(false);
@@ -1968,7 +2022,7 @@ window.tadproReports = (e) => {
   if (e.state === "done") {
     const open = () => call("db_open_reports", S.dbDir);
     if (e.made) toast(`${e.made} report${e.made > 1 ? "s" : ""} brought up to date with the newest data.`, false, { label: "All reports", fn: open });
-    if (e.open.length) toast(`Open in Excel: ${e.open.join(", ")}. Close it, and TADPro brings that report up to date by itself.`);
+    if (e.open.length) toast(`Open in Excel: ${e.open.join(", ")}. Close ${e.open.length > 1 ? "them" : "it"}, and TADPro brings ${e.open.length > 1 ? "those reports" : "that report"} up to date by itself.`);
     if (e.kept.length) toast(`You had changed ${e.kept.slice(0, 3).join(", ")}${e.kept.length > 3 ? ` and ${e.kept.length - 3} more files` : ""}. Your version is kept in 'Your edited copies' in the reports folder.`, false, { label: "All reports", fn: open });
     if (e.error) toast(`The reports could not be brought up to date: ${e.error}`, true);
   }
@@ -1986,14 +2040,14 @@ document.addEventListener("drop", (e) => e.preventDefault());
 
 async function start() {
   api = window.pywebview.api;
-  S.init = await api.init();
-  S.help = await api.help();
+  try { S.init = await api.init(); S.help = await api.help(); }
+  catch (e) { alertBox("TADPro could not start", `Close TADPro and start it again.\n\nFor whoever looks after TADPro: ${(e && e.message) || e}`); return; }
   S.dbDir = S.init.db_dir;
   document.getElementById("logo").src = S.init.logo;
   for (const s of document.querySelectorAll("[data-icon]")) s.replaceWith(icon(s.dataset.icon, s.className.replace("ic", "").trim()));
   for (const b of document.querySelectorAll(".nav[data-view]")) b.addEventListener("click", () => show(b.dataset.view));
   document.getElementById("expert").addEventListener("click", async () => {
-    if (await call("open_classic")) toast("Opening the expert tools (label, train, track, arena, analyze step by step) in the classic window…");
+    if (await call("open_classic")) toast("Opening the expert tools (label, train, track, dish and zones, analyze step by step) in the classic window…");
   });
   document.getElementById("helpclose").addEventListener("click", () => { document.getElementById("helpdrawer").hidden = true; });
   document.addEventListener("keydown", shortcut);

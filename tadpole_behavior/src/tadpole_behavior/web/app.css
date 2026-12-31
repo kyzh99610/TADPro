@@ -97,6 +97,7 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .msg { margin-top: 10px; color: #1F4E79; min-height: 1.5em; white-space: pre-wrap; }
 .msg.err { color: var(--bad); }
 .warnbox { background: var(--warn-soft); color: var(--warn); border-radius: var(--r); padding: 9px 12px; font-weight: 600; }
+.warnbox.checks { font-weight: 400; margin: 10px 0; overflow-wrap: anywhere; } .warnbox.checks ul { margin: 4px 0 0; padding-left: 18px; }
 .notice { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .notice[hidden] { display: none; }
 .notice .path { font-family: var(--mono); font-size: 12.5px; }
@@ -169,6 +170,9 @@ textarea.note:focus { border-color: var(--orange); outline: none; }
 .notechips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .notechips .chip { font-size: 12px; padding: 3px 10px; }
 .noteed .small, .small { font-size: 12px; }
+.starting { padding: 90px 28px; opacity: 0; animation: later .3s .8s forwards; } @keyframes later { to { opacity: 1; } }
+tr.none td { color: var(--ink3); padding: 26px 14px; white-space: normal; }
+.tad:focus-visible, .modal:focus { outline: none; } .tad:focus-visible { box-shadow: 0 0 0 3px var(--orange2); }
 .notecell { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8A4A33; vertical-align: bottom; }
 .tadnote { margin-top: 6px; font-size: 12px; }
 .tadnote .txt { color: #8A4A33; background: #FDF1EC; border-left: 3px solid var(--orange); padding: 3px 6px; border-radius: 4px; margin-bottom: 3px;
@@ -218,7 +222,7 @@ details.colgrp summary { cursor: pointer; }
 .colopt { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 2px 4px; border-radius: 5px; cursor: pointer; }
 .colopt:hover { background: #F6F4EE; }
 /* trials side by side */
-.cmpbox { overflow: auto; max-height: 68vh; border: 1px solid var(--line); border-radius: 10px; }
+.cmpbox { overflow: auto; max-height: calc(86vh - 210px); min-height: 180px; border: 1px solid var(--line); border-radius: 10px; }
 table.t.cmpt { width: auto; min-width: 100%; }
 table.t.cmpt th { cursor: default; max-width: 190px; }
 table.t.cmpt th .trialcell { max-width: 150px; }

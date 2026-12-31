@@ -62,7 +62,10 @@ def test_problems_have_a_title_and_a_plain_message():
                                                                                    "message": "Enter it."}
     assert "Excel" in webapp.problem(PermissionError(13, "denied", "a.xlsx"))["error"]["message"]
     assert webapp.problem(FileNotFoundError(2, "no", "b.csv"))["error"]["title"] == "Not found"
-    assert webapp.problem(ValueError("odd"))["error"]["message"] == "ValueError: odd"
+    odd = webapp.problem(ValueError("odd"))["error"]
+    assert odd["title"] == "Something went wrong" and "Try again" in odd["message"] and "ValueError: odd" in odd["message"]
+    own = webapp.problem(ValueError("No tadpoles were found. Nothing was changed."))["error"]
+    assert own["message"] == "No tadpoles were found. Nothing was changed."  # written for the reader: shown as it is
 
 
 def test_help_text_becomes_headings_items_and_paragraphs():
@@ -142,7 +145,7 @@ def test_jobs_report_lines_progress_and_errors():
     jid = api._jobs.start(stops)
     api.stop(jid)
     assert "exit code 3" in _wait(api, jid)["error"]["message"]
-    assert api.poll(999)["error"]["title"] == "Unknown job"
+    assert api.poll(999)["error"]["title"] == "Not running any more"
 
 
 # ---------------------------------------------------------------------------- join and analyze checks
@@ -198,6 +201,33 @@ def test_database_table_for_the_page(tmp_path):
     assert all(x["help"] for x in t["measures"])
     assert "1 trial" in api.db_remove([key], str(db))["message"]
     assert len(api.db(str(db))["rows"]) == 2
+
+
+def test_the_table_says_what_to_check_and_what_is_left_out(tmp_path):
+    """Each row and the side panel carry the reasons to look at a trial, and whether its lost time leaves it out."""
+    import pandas as pd
+
+    run = _results(tmp_path / "run", ["tad1_LvD_1-2-24", "tad2_LvD_1-2-24", "tad3_LvD_1-2-24"])
+    s = pd.read_csv(run / "summary.csv")
+    s["roi_zone"] = "light"
+    s["qc_not_filmed_s"] = [0.0, 31.0, 0.0]
+    s["qc_dish_moved_mm"], s["qc_camera_followed"] = [0.2, 0.1, 4.0], False
+    s.to_csv(run / "summary.csv", index=False)
+    api, db = webapp.Api(), tmp_path / "db"
+    database.add_results(run, db, log=QUIET)
+    r = {x["trial"][:4]: x for x in api.db(str(db))["rows"]}
+    assert (r["tad1"]["check"], r["tad1"]["left"]) == ("", False)
+    assert r["tad2"]["left"] and "31 s" in r["tad2"]["check"] and "Left out of group comparisons" in r["tad2"]["check"]
+    assert not r["tad3"]["left"] and "MOVED by 4.0 mm" in r["tad3"]["check"]
+    p = api.db_trial(r["tad2"]["key"], str(db))
+    assert p["left"] and p["check"] == r["tad2"]["check"]
+
+
+def test_a_video_dropped_on_the_join_page_opens_its_folder(tmp_path):
+    for k in (1, 2):
+        (tmp_path / f"GH0{k}2105.MP4").write_bytes(b"x")
+    a, b = webapp.Api().join_open(str(tmp_path / "GH012105.MP4")), webapp.Api().join_open(str(tmp_path))
+    assert "error" not in a and a["folder"] == b["folder"] and len(a["recordings"]) == 1
 
 
 def test_table_offers_every_measure_as_a_column(tmp_path):
@@ -268,6 +298,9 @@ def test_review_rows_and_decisions_are_saved(tmp_path):
 # ---------------------------------------------------------------------------- the page and the start-up
 def test_page_asks_only_for_what_python_offers():
     js = (WEB / "app.js").read_text(encoding="utf-8")
+    # append() writes the word "null" for a missing part; el() leaves it out (the trial's side panel)
+    for call in re.findall(r"\n    d\.append\(el\(.*?\);\n", js, re.S):
+        assert ": null," not in call and ": null)" not in call, call[:200]
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'src="app.js"' in html and 'href="app.css"' in html and (WEB / "app.css").exists()
     names = set(re.findall(r"\bapi\.(\w+)\(", js)) | set(re.findall(r'\bcall\("(\w+)"', js))
@@ -364,7 +397,7 @@ def test_only_the_last_finished_jobs_are_kept():
     time.sleep(0.05)
     api._jobs.start(lambda job: 1)
     assert len(api._jobs._jobs) <= 32
-    assert api.poll(ids[-1])["done"] and api.poll(ids[0])["error"]["title"] == "Unknown job"
+    assert api.poll(ids[-1])["done"] and api.poll(ids[0])["error"]["title"] == "Not running any more"
 
 
 def test_closing_keeps_the_window_size_and_stops_work(monkeypatch):
@@ -462,7 +495,7 @@ def test_taking_trials_out_can_be_undone_with_typed_information(tmp_path):
     r = api.db_remove([key], str(db))
     assert r["undo"] and len(api.db(str(db))["rows"]) == 1
     assert "error" in api.db_undo_remove(str(tmp_path / "other"))
-    assert api.db_undo_remove(str(db))["message"].startswith("1 trial(s) put back")
+    assert api.db_undo_remove(str(db))["message"].startswith("1 trial put back")
     after = {r["key"]: r for r in api.db(str(db))["rows"]}
     assert after == before
     assert "error" in api.db_undo_remove(str(db))  # only once
